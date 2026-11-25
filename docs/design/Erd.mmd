@@ -154,7 +154,7 @@ erDiagram
     PAYMENT {
         long Id PK
         string Reference UK
-        string IdempotencyKey "UNIQUE with CustomerId"
+        string IdempotencyKey "NOT NULL"
         string CustomerId FK
         string AgentId FK "nullable; references AGENT_PROFILE.UserId"
         int BillerServiceId FK
@@ -295,3 +295,12 @@ erDiagram
         string Details
         datetime CreatedAt
     }
+
+    %% ==========================================
+    %% IMPORTANT DATABASE CONSTRAINTS
+    %% ==========================================
+
+    %% PAYMENT:
+    %% UNIQUE(CustomerId, IdempotencyKey)
+    %% Prevents duplicate payment records for
+    %% the same customer and idempotency key.

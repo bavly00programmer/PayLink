@@ -21,6 +21,8 @@ participant "Biller Adapter" as BillerAdapter
 participant "Notification Service" as NotificationService
 participant "Agent Commission Service" as CommissionService
 
+database "Payment Database" as PaymentRepository
+
 == 1. Bill Inquiry ==
 
 Customer -> API: Submit bill inquiry\n(BillerServiceId, CustomerInput)
@@ -47,14 +49,30 @@ end note
 Customer -> API: Confirm payment\n(BillInquiryId, IdempotencyKey)
 API -> PaymentService: PayBill(BillInquiryId, IdempotencyKey)
 
-PaymentService -> PaymentService: Check idempotency key
+PaymentService -> PaymentRepository: Insert Payment\n(CustomerId, IdempotencyKey)
 
-alt Duplicate payment request
+note right of PaymentRepository
+    Atomic database insertion.
+    UNIQUE(CustomerId, IdempotencyKey)
+end note
+
+alt New payment inserted successfully
+    PaymentRepository --> PaymentService: Payment created\n(Status = Initiated)
+
+else Duplicate key detected
+    PaymentRepository --> PaymentService: Unique constraint violation
+
+    PaymentService -> PaymentRepository: Get existing payment\n(CustomerId, IdempotencyKey)
+    PaymentRepository --> PaymentService: Existing payment
+
     PaymentService --> API: Return original payment result
     API --> Customer: Display existing result
 
-else New payment request
-    PaymentService -> PaymentService: Create Payment\nStatus = Initiated
+else Database error
+    PaymentRepository --> PaymentService: Insert failed
+    PaymentService --> API: Return processing error
+    API --> Customer: Display error
+end
 
     PaymentService -> FraudService: Check account status, single-payment limit,\ndaily limit and velocity
     FraudService --> PaymentService: Check result
