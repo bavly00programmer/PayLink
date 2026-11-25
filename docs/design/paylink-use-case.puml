@@ -1,0 +1,151 @@
+@startuml
+title PayLink - Use Case Diagram
+
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam actorStyle awesome
+skinparam packageStyle rectangle
+
+skinparam usecase {
+  BackgroundColor #F8FAFC
+  BorderColor #334155
+  ArrowColor #475569
+}
+
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #1E3A5F
+}
+
+skinparam actor {
+  BorderColor #1E3A5F
+  FontColor #0F172A
+}
+
+skinparam note {
+  BackgroundColor #FFF7D6
+  BorderColor #CA8A04
+}
+
+' Human actors
+actor Customer
+actor Agent
+actor Admin
+actor "Support Employee" as Support
+
+' External system actors
+actor "Biller System" as Biller
+actor "Notification Providers\n(SMS / Push / Email)" as Notifications
+actor "Card Simulator" as CardSimulator
+
+rectangle "PayLink Backend" {
+  usecase "Register Customer" as Register
+  usecase "Upgrade Verification Level" as Upgrade
+  usecase "View Wallet Balance and\nTransaction History" as ViewWallet
+  usecase "Top Up Wallet" as TopUp
+  usecase "Browse Billers and\nRequired Input Fields" as BrowseBillers
+  usecase "Inquire About Bill" as InquireBill
+  usecase "Pay Bill from Wallet\n(self or on behalf of customer)" as PayBill
+  usecase "Send Payment Outcome\nNotification" as SendNotification
+  usecase "Process Biller Callback" as BillerCallback
+  usecase "Request Refund for\nCompleted Payment" as RequestRefund
+  usecase "Approve Refund Request" as ApproveRefund
+  usecase "Manage Billers and Services" as ManageBillers
+  usecase "Manage Fee and Limit\nConfiguration" as ManageConfiguration
+  usecase "Search Payment and\nView Its History" as SearchPayment
+  usecase "Block or Unblock Account" as ManageAccount
+  usecase "Reconcile Settlement File" as Reconcile
+  usecase "View Daily Payment, Fee and Commission Totals;\nView Failures per Biller" as ViewDailyTotals
+}
+
+' Customer interactions
+Customer -- Register
+Customer -- Upgrade
+Customer -- ViewWallet
+Customer -- TopUp
+Customer -- BrowseBillers
+Customer -- InquireBill
+Customer -- PayBill
+Customer -- SendNotification
+Customer -- RequestRefund
+
+' Agent interactions
+Agent -- TopUp
+Agent -- PayBill
+
+' Admin interactions
+Admin -- ManageBillers
+Admin -- ManageConfiguration
+Admin -- ViewDailyTotals
+
+' Support interactions
+Support -- SearchPayment
+Support -- ManageAccount
+Support -- ApproveRefund
+
+' External system interactions
+CardSimulator -- TopUp
+Biller -- InquireBill
+Biller -- PayBill
+Biller -- BillerCallback
+Biller -- Reconcile
+Notifications -- SendNotification
+
+' A payment outcome may trigger a notification
+SendNotification ..> PayBill : <<extend>>
+
+note right of PayBill
+  Internal payment behavior,
+  not separate actor goals:
+  - Idempotency and payment lifecycle
+  - Fee and agent commission calculation
+  - Fraud, daily-limit and velocity checks
+  - Hold funds before calling the biller
+  - Release the hold after confirmed failure
+  - Keep funds held while outcome is Unknown
+  - Retry Unknown payments
+  - Record money movements in the ledger
+  - Audit every money movement
+end note
+
+note bottom of SendNotification
+  Send both SMS and push for completed or failed payments.
+  Failed SMS or email delivery is retried
+  3 times, then marked undelivered.
+end note
+
+note right of BillerCallback
+  TopUpNet uses asynchronous callbacks.
+  ElectroCo and AquaCo respond to live requests.
+  NetCo settlement uses an optional daily batch file.
+end note
+note right of ManageBillers
+  Admin actions are recorded
+  in the audit log.
+end note
+
+note bottom of Reconcile
+  Biller System supplies the settlement file.
+  PayLink performs reconciliation and
+  generates the report.
+end note
+
+note bottom of Upgrade
+  The brief does not specify who performs
+  or approves a verification upgrade.
+  No approval workflow is assumed here.
+end note
+
+note bottom of ApproveRefund
+  Support approval is separate from the
+  customer's refund request. It is not the
+  release of a hold after a failed payment.
+end note
+
+note left of CardSimulator
+  Assumption:
+  Card Simulator is modeled as an external
+  actor for simulated-card wallet top-ups.
+end note
+@enduml

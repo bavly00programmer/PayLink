@@ -1,0 +1,297 @@
+erDiagram
+    APPLICATION_USER ||--o| CUSTOMER_PROFILE : has
+    APPLICATION_USER ||--o| AGENT_PROFILE : has
+    APPLICATION_USER ||--o| WALLET : owns
+    APPLICATION_USER ||--o{ IDENTITY_USER_ROLE : assigned
+    IDENTITY_ROLE ||--o{ IDENTITY_USER_ROLE : contains
+
+    WALLET ||--o{ LEDGER_ENTRY : records
+    WALLET ||--o{ WALLET_TOP_UP : receives
+    AGENT_PROFILE o|--o{ WALLET_TOP_UP : performs
+
+    BILLER ||--|{ BILLER_SERVICE : provides
+    BILLER_SERVICE ||--|{ REQUIRED_INPUT_FIELD : requires
+
+    APPLICATION_USER ||--o{ BILL_INQUIRY : creates
+    BILLER_SERVICE ||--o{ BILL_INQUIRY : queried_for
+
+    APPLICATION_USER ||--o{ PAYMENT : customer
+    AGENT_PROFILE o|--o{ PAYMENT : agent
+    BILLER_SERVICE ||--o{ PAYMENT : receives
+    BILL_INQUIRY o|--o| PAYMENT : may_generate
+
+    PAYMENT ||--o| PAYMENT_HOLD : has
+    WALLET ||--o{ PAYMENT_HOLD : holds_funds_for
+
+    BILLER ||--o{ BILLER_CALLBACK : sends
+    PAYMENT ||--o{ BILLER_CALLBACK : receives
+
+    BILLER_SERVICE ||--o{ FEE_RULE : uses
+    FEE_RULE ||--o{ FEE_TIER : defines
+    PAYMENT ||--o| COMMISSION : may_generate
+    AGENT_PROFILE ||--o{ COMMISSION : earns
+
+    PAYMENT ||--o| REFUND_REQUEST : may_have
+    APPLICATION_USER ||--o{ REFUND_REQUEST : requests
+    APPLICATION_USER o|--o{ REFUND_REQUEST : reviews
+
+    APPLICATION_USER ||--o{ NOTIFICATION : receives
+    PAYMENT o|--o{ NOTIFICATION : triggers
+
+    BILLER ||--o{ SETTLEMENT_FILE : sends
+    SETTLEMENT_FILE ||--|{ SETTLEMENT_RECORD : contains
+    SETTLEMENT_FILE ||--o| RECONCILIATION_REPORT : produces
+    RECONCILIATION_REPORT ||--o{ RECONCILIATION_ITEM : contains
+    SETTLEMENT_RECORD o|--o| RECONCILIATION_ITEM : may_match
+    PAYMENT o|--o{ RECONCILIATION_ITEM : may_match
+
+    APPLICATION_USER o|--o{ AUDIT_LOG : performs
+
+    APPLICATION_USER {
+        string Id PK
+        string UserName
+        string Email
+        string PhoneNumber
+        string FullName
+        boolean IsBlocked
+        datetime BlockedUntil "nullable"
+    }
+
+    IDENTITY_ROLE {
+        string Id PK
+        string Name
+        string NormalizedName UK
+    }
+
+    IDENTITY_USER_ROLE {
+        string UserId PK, FK
+        string RoleId PK, FK
+    }
+
+    CUSTOMER_PROFILE {
+        int Id PK
+        string UserId FK, UK
+        VerificationLevel VerificationLevel
+        datetime CreatedAt
+    }
+
+    AGENT_PROFILE {
+        int Id PK
+        string UserId FK, UK
+        string TerminalCode
+        datetime CreatedAt
+    }
+
+    WALLET {
+        int Id PK
+        string OwnerUserId FK, UK
+        string Currency
+        datetime CreatedAt
+    }
+
+    LEDGER_ENTRY {
+        long Id PK
+        int WalletId FK
+        decimal Amount
+        LedgerEntryType EntryType
+        BalanceBucket BalanceBucket
+        string ReferenceType
+        string ReferenceId
+        datetime CreatedAt
+    }
+
+    WALLET_TOP_UP {
+        int Id PK
+        int WalletId FK
+        string AgentId FK "nullable; references AGENT_PROFILE.UserId"
+        decimal Amount
+        TopUpMethod Method
+        TopUpStatus Status
+        string ExternalReference "nullable"
+        datetime CreatedAt
+        datetime CompletedAt "nullable"
+    }
+
+    BILLER {
+        int Id PK
+        string Name
+        string Code
+        boolean IsActive
+    }
+
+    BILLER_SERVICE {
+        int Id PK
+        int BillerId FK
+        string Name
+        string Code
+        decimal MinAmount
+        decimal MaxAmount
+        boolean IsActive
+    }
+
+    REQUIRED_INPUT_FIELD {
+        int Id PK
+        int BillerServiceId FK
+        string FieldName
+        string DisplayName
+        string DataType
+        boolean IsRequired
+    }
+
+    BILL_INQUIRY {
+        int Id PK
+        string CustomerId FK
+        int BillerServiceId FK
+        string CustomerInput
+        decimal BillAmount
+        decimal FeeAmount
+        decimal TotalAmount
+        string ExternalReference "nullable"
+        datetime CreatedAt
+        datetime ExpiresAt
+    }
+
+    PAYMENT {
+        long Id PK
+        string Reference UK
+        string IdempotencyKey "UNIQUE with CustomerId"
+        string CustomerId FK
+        string AgentId FK "nullable; references AGENT_PROFILE.UserId"
+        int BillerServiceId FK
+        int BillInquiryId FK, UK "nullable"
+        decimal BillAmount
+        decimal FeeAmount
+        decimal TotalAmount
+        PaymentStatus Status
+        string FailureReason "nullable"
+        datetime CreatedAt
+        datetime CompletedAt "nullable"
+    }
+
+    PAYMENT_HOLD {
+        int Id PK
+        long PaymentId FK, UK
+        int WalletId FK
+        decimal Amount
+        HoldStatus Status
+        datetime CreatedAt
+        datetime ReleasedAt "nullable"
+    }
+
+    BILLER_CALLBACK {
+        long Id PK
+        int BillerId FK
+        long PaymentId FK
+        string ExternalEventId "UNIQUE with BillerId"
+        string Result
+        boolean IsProcessed
+        datetime ReceivedAt
+    }
+
+    FEE_RULE {
+        int Id PK
+        int BillerServiceId FK
+        FeeType Type
+        decimal Value "nullable"
+        decimal MinimumFee "nullable"
+        decimal MaximumFee "nullable"
+        datetime StartDate "nullable"
+        datetime EndDate "nullable"
+        boolean IsPromotion
+        boolean IsActive
+    }
+
+    FEE_TIER {
+        int Id PK
+        int FeeRuleId FK
+        decimal MinimumAmount
+        decimal MaximumAmount "nullable"
+        decimal FeeAmount
+    }
+
+    COMMISSION {
+        int Id PK
+        long PaymentId FK, UK
+        string AgentId FK "references AGENT_PROFILE.UserId"
+        decimal Amount
+        CommissionStatus Status
+        datetime CreatedAt
+    }
+
+    PAYMENT_LIMIT_RULE {
+        int Id PK
+        VerificationLevel AppliesToLevel
+        decimal DailyLimit
+        decimal MinimumSinglePayment
+        decimal MaximumSinglePayment
+        int MaxPaymentsPerWindow
+        int WindowSeconds
+        int BlockDurationMinutes
+        boolean IsActive
+    }
+
+    REFUND_REQUEST {
+        int Id PK
+        long PaymentId FK, UK
+        string CustomerId FK
+        string ReviewedById FK "nullable"
+        decimal Amount
+        string Reason
+        RefundStatus Status
+        datetime RequestedAt
+        datetime ReviewedAt "nullable"
+    }
+
+    NOTIFICATION {
+        long Id PK
+        string UserId FK
+        long PaymentId FK "nullable"
+        NotificationChannel Channel
+        string Message
+        NotificationStatus Status
+        int RetryCount
+        datetime CreatedAt
+        datetime SentAt "nullable"
+    }
+
+    SETTLEMENT_FILE {
+        int Id PK
+        int BillerId FK
+        string FileName
+        datetime ReceivedAt
+        SettlementFileStatus Status
+    }
+
+    SETTLEMENT_RECORD {
+        long Id PK
+        int SettlementFileId FK
+        string ExternalReference
+        decimal Amount
+        string Result
+    }
+
+    RECONCILIATION_REPORT {
+        int Id PK
+        int SettlementFileId FK, UK
+        datetime GeneratedAt
+        ReconciliationStatus Status
+    }
+
+    RECONCILIATION_ITEM {
+        long Id PK
+        int ReportId FK
+        long PaymentId FK "nullable; at least one match key is required"
+        long SettlementRecordId FK, UK "nullable; at least one match key is required"
+        decimal DifferenceAmount
+        string IssueType "CHECK: PaymentId or SettlementRecordId must be set"
+    }
+
+    AUDIT_LOG {
+        long Id PK
+        string PerformedByUserId FK "nullable"
+        string Action
+        string EntityType
+        string EntityId
+        string Details
+        datetime CreatedAt
+    }

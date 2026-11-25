@@ -1,0 +1,303 @@
+@startuml PayBillSequence
+
+title Pay a Bill - Sequence Diagram
+
+autonumber
+hide footbox
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor Customer
+actor "Biller System" as Biller
+actor "Notification Providers\n(SMS / Push / Email)" as NotificationProviders
+
+participant "PayLink API" as API
+participant "Payment Service" as PaymentService
+participant "Fee Service" as FeeService
+participant "Fraud Check Service" as FraudService
+participant "Wallet Service" as WalletService
+database "Ledger" as Ledger
+participant "Biller Adapter" as BillerAdapter
+participant "Notification Service" as NotificationService
+participant "Agent Commission Service" as CommissionService
+
+== 1. Bill Inquiry ==
+
+Customer -> API: Submit bill inquiry\n(BillerServiceId, CustomerInput)
+API -> PaymentService: CreateBillInquiry(BillerServiceId, CustomerInput)
+
+PaymentService -> BillerAdapter: InquireBill(BillerServiceId, CustomerInput)
+BillerAdapter -> Biller: Send inquiry request
+Biller --> BillerAdapter: Bill amount + ExternalReference
+BillerAdapter --> PaymentService: Normalized inquiry result
+
+PaymentService -> FeeService: CalculateFee(BillerServiceId, BillAmount)
+FeeService --> PaymentService: FeeAmount
+
+PaymentService -> PaymentService: Calculate TotalAmount\n(BillAmount + FeeAmount)
+PaymentService --> API: BillInquiry details\n(BillAmount, FeeAmount, TotalAmount)
+API --> Customer: Display bill amount, fee and total
+
+note over PaymentService, Ledger
+    Every balance movement shown in this flow is recorded in the ledger
+    and has a corresponding audit record with actor, time and reason.
+end note
+== 2. Customer Confirms Payment ==
+
+Customer -> API: Confirm payment\n(BillInquiryId, IdempotencyKey)
+API -> PaymentService: PayBill(BillInquiryId, IdempotencyKey)
+
+PaymentService -> PaymentService: Check idempotency key
+
+alt Duplicate payment request
+    PaymentService --> API: Return original payment result
+    API --> Customer: Display existing result
+
+else New payment request
+    PaymentService -> PaymentService: Create Payment\nStatus = Initiated
+
+    PaymentService -> FraudService: Check account status, single-payment limit,\ndaily limit and velocity
+    FraudService --> PaymentService: Check result
+
+    alt Fraud check fails
+        PaymentService -> PaymentService: Set Status = Rejected
+        PaymentService --> API: Payment rejected with reason
+        API --> Customer: Display rejection reason
+
+    else Fraud check passes
+        PaymentService -> WalletService: Hold funds(TotalAmount)
+
+        alt Wallet has insufficient funds
+            WalletService --> PaymentService: Hold rejected - insufficient funds
+            PaymentService -> PaymentService: Set Status = Rejected
+            PaymentService --> API: Payment rejected - insufficient funds
+            API --> Customer: Display insufficient funds
+
+        else Funds successfully held
+            WalletService -> Ledger: Record hold entries\n(Available decreases; Held increases)
+            Ledger --> WalletService: Hold recorded
+            WalletService --> PaymentService: Funds held
+
+            PaymentService -> PaymentService: Set Status = FundsHeld
+
+            PaymentService -> BillerAdapter: Submit payment\n(PaymentReference, CustomerInput, BillAmount)
+            BillerAdapter -> Biller: Send payment request\n(PaymentReference, CustomerInput, BillAmount)
+
+            PaymentService -> PaymentService: Set Status = SentToBiller
+
+            alt Live biller confirms payment
+                Biller --> BillerAdapter: Payment confirmed
+                BillerAdapter --> PaymentService: Normalized success result
+
+                PaymentService -> WalletService: Capture held funds
+                WalletService -> Ledger: Record capture entry\n(Held decreases)
+                Ledger --> WalletService: Capture recorded
+                WalletService --> PaymentService: Funds captured
+
+                PaymentService -> PaymentService: Set Status = Completed
+
+                opt Agent was involved
+                    PaymentService -> CommissionService: Calculate commission\n(40% of service fee)
+                    CommissionService -> WalletService: Credit agent wallet
+                    WalletService -> Ledger: Record commission entry
+                    Ledger --> WalletService: Commission recorded
+                    WalletService --> CommissionService: Commission credited
+                end
+
+                PaymentService ->> NotificationService: Queue SMS and push success notifications
+                PaymentService --> API: Payment completed
+                API --> Customer: Display success receipt
+
+            else Live biller refuses payment
+                Biller --> BillerAdapter: Payment refused
+                BillerAdapter --> PaymentService: Normalized failure result
+
+                PaymentService -> PaymentService: Set Status = Failed
+
+                PaymentService -> WalletService: Release held funds
+                WalletService -> Ledger: Record release entries\n(Held decreases; Available increases)
+                Ledger --> WalletService: Release recorded
+                WalletService --> PaymentService: Funds released
+
+                PaymentService -> PaymentService: Set Status = Refunded
+
+                PaymentService ->> NotificationService: Queue SMS and push failure notifications
+                PaymentService --> API: Payment failed
+                API --> Customer: Display failure reason
+
+            else Live biller does not answer within 10 seconds
+                BillerAdapter --> PaymentService: Timeout
+
+                PaymentService -> PaymentService: Set Status = Unknown
+
+                note over PaymentService, WalletService
+                    Keep the funds held while the result is unknown.
+                    Do not refund automatically.
+                end note
+
+                PaymentService --> API: Payment is still processing
+                API --> Customer: Display "Payment is being processed"
+
+                loop Up to 3 status queries\n(after 1, 5 and 15 minutes)
+                    PaymentService -> BillerAdapter: Re-query payment status(PaymentReference)
+                    BillerAdapter -> Biller: Query payment status(PaymentReference)
+
+                    alt Biller confirms payment
+                        Biller --> BillerAdapter: Payment confirmed
+                        BillerAdapter --> PaymentService: Normalized success result
+
+                        PaymentService -> WalletService: Capture held funds
+                        WalletService -> Ledger: Record capture entry\n(Held decreases)
+                        Ledger --> WalletService: Capture recorded
+                        WalletService --> PaymentService: Funds captured
+
+                        PaymentService -> PaymentService: Set Status = Completed
+
+                        opt Agent was involved
+                            PaymentService -> CommissionService: Calculate commission\n(40% of service fee)
+                            CommissionService -> WalletService: Credit agent wallet
+                            WalletService -> Ledger: Record commission entry
+                            Ledger --> WalletService: Commission recorded
+                            WalletService --> CommissionService: Commission credited
+                        end
+
+                        PaymentService ->> NotificationService: Queue SMS and push success notifications
+
+                        break Final result received
+                        end
+
+                    else Biller refuses payment
+                        Biller --> BillerAdapter: Payment refused
+                        BillerAdapter --> PaymentService: Normalized failure result
+
+                        PaymentService -> PaymentService: Set Status = Failed
+
+                        PaymentService -> WalletService: Release held funds
+                        WalletService -> Ledger: Record release entries\n(Held decreases; Available increases)
+                        Ledger --> WalletService: Release recorded
+                        WalletService --> PaymentService: Funds released
+
+                        PaymentService -> PaymentService: Set Status = Refunded
+                        PaymentService ->> NotificationService: Queue SMS and push failure notifications
+
+                        break Final result received
+                        end
+
+                    else No final result yet
+                        Biller --> BillerAdapter: Still unknown
+                        BillerAdapter --> PaymentService: No final result
+                        PaymentService -> PaymentService: Keep Status = Unknown
+                    end
+                end
+
+                opt Still Unknown after 3 queries
+                    PaymentService -> PaymentService: Wait for reconciliation result
+                end
+
+            else TopUpNet accepts the asynchronous payment
+                Biller --> BillerAdapter: Accepted - final result will follow
+                BillerAdapter --> PaymentService: Accepted - awaiting callback
+
+                note over PaymentService, BillerAdapter
+                    Keep Status = SentToBiller while awaiting
+                    the asynchronous result. The brief does not
+                    define a separate callback deadline.
+                end note
+
+                PaymentService --> API: Payment accepted and pending
+                API --> Customer: Display "Payment is being processed"
+            end
+        end
+    end
+end
+
+== 3. Asynchronous Biller Callback (TopUpNet) ==
+
+Biller -> BillerAdapter: Send callback\n(PaymentReference, ExternalEventId, Result)
+BillerAdapter -> PaymentService: ProcessCallback\n(PaymentReference, BillerId, ExternalEventId, Result)
+
+PaymentService -> PaymentService: Check callback uniqueness\n(BillerId, ExternalEventId)
+
+alt Duplicate callback event
+    PaymentService -> PaymentService: Ignore and log duplicate callback
+
+else New callback event
+    PaymentService -> PaymentService: Check current payment status
+
+    alt Payment is already Completed, Failed, Rejected or Refunded
+        PaymentService -> PaymentService: Ignore and log late callback
+
+    else Payment is SentToBiller or Unknown
+        alt Callback reports success
+            PaymentService -> WalletService: Capture held funds
+            WalletService -> Ledger: Record capture entry\n(Held decreases)
+            Ledger --> WalletService: Capture recorded
+            WalletService --> PaymentService: Funds captured
+
+            PaymentService -> PaymentService: Set Status = Completed
+
+            opt Agent was involved
+                PaymentService -> CommissionService: Calculate commission\n(40% of service fee)
+                CommissionService -> WalletService: Credit agent wallet
+                WalletService -> Ledger: Record commission entry
+                Ledger --> WalletService: Commission recorded
+                WalletService --> CommissionService: Commission credited
+            end
+
+            PaymentService ->> NotificationService: Queue SMS and push success notifications
+
+        else Callback reports failure
+            PaymentService -> PaymentService: Set Status = Failed
+
+            PaymentService -> WalletService: Release held funds
+            WalletService -> Ledger: Record release entries\n(Held decreases; Available increases)
+            Ledger --> WalletService: Release recorded
+            WalletService --> PaymentService: Funds released
+
+            PaymentService -> PaymentService: Set Status = Refunded
+            PaymentService ->> NotificationService: Queue SMS and push failure notifications
+        end
+    end
+end
+
+== 4. Asynchronous Notification Delivery ==
+
+group Notification worker processes each queued outcome
+    NotificationService ->> NotificationProviders: Send SMS and push notifications
+
+    alt Initial delivery succeeds
+        NotificationProviders -> Customer: Deliver payment outcome
+        NotificationProviders --> NotificationService: Delivered
+        NotificationService -> NotificationService: Mark notification as Sent
+
+    else Initial delivery fails
+        NotificationProviders --> NotificationService: Failed
+
+        loop Up to 3 retries
+            NotificationService ->> NotificationProviders: Retry notification
+
+            alt Retry succeeds
+                NotificationProviders -> Customer: Deliver payment outcome
+                NotificationProviders --> NotificationService: Delivered
+                NotificationService -> NotificationService: Mark notification as Sent
+
+                break Notification delivered
+                end
+
+            else Retry fails
+                NotificationProviders --> NotificationService: Failed
+            end
+        end
+
+        opt All retries failed
+            NotificationService -> NotificationService: Mark notification as Undelivered
+        end
+    end
+end
+
+note over NotificationService, NotificationProviders
+    Notification failure does not change
+    the payment result or status.
+end note
+
+@enduml

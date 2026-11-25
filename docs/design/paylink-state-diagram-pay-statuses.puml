@@ -1,0 +1,65 @@
+@startuml PayLinkPaymentState
+
+title PayLink - Payment State Diagram
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam state {
+  BackgroundColor #F8FAFC
+  BorderColor #334155
+  ArrowColor #475569
+}
+
+[*] --> Initiated
+
+Initiated --> FundsHeld : Fraud checks pass\nand wallet has enough funds
+Initiated --> Rejected : Fraud check fails\nor funds are insufficient
+
+FundsHeld --> SentToBiller : Payment request sent to biller
+
+SentToBiller --> Completed : Biller confirms payment
+SentToBiller --> Failed : Biller refuses payment
+SentToBiller --> Unknown : No final answer within timeout\n(10 seconds for live billers)
+
+Unknown --> Completed : Biller later confirms\n(callback, retry or settlement file)
+Unknown --> Failed : Biller later refuses\nor reconciliation confirms no payment
+
+Failed --> Refunded : Held funds released to wallet
+
+Completed --> [*]
+Rejected --> [*]
+Refunded --> [*]
+
+note right of Unknown
+  Funds remain held while the result is unknown.
+  Never refund automatically until PayLink
+  confirms the biller did not receive payment.
+
+  Re-query up to 3 times after 1, 5 and 15 minutes.
+  If the result remains unknown, wait for reconciliation.
+end note
+
+note right of SentToBiller
+  TopUpNet may return "Accepted" before its
+  final callback. "Accepted" is not confirmation
+  that the payment completed.
+
+  The brief specifies the 10-second timeout for
+  live billers; it does not define a separate
+  callback deadline for asynchronous billers.
+end note
+
+note bottom of Refunded
+  Here, Refunded means a failed payment's hold
+  has been released back to the wallet.
+end note
+
+note bottom of Completed
+  FR-27 separately describes a support-approved
+  refund request for a completed payment. The brief
+  does not specify a Payment state transition for it;
+  do not add Completed --> Refunded without documenting
+  that design decision.
+end note
+
+@enduml

@@ -1,0 +1,147 @@
+@startuml RefundFailedPayment
+
+title Refund a Failed Payment - Release Held Funds
+
+autonumber
+hide footbox
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor Customer
+actor "Biller System" as Biller
+actor "Notification Providers\n(SMS / Push / Email)" as NotificationProviders
+
+participant "Biller Adapter" as BillerAdapter
+participant "Reconciliation Service" as ReconciliationService
+participant "Payment Service" as PaymentService
+participant "Wallet Service" as WalletService
+database "Ledger" as Ledger
+database "Audit Log" as AuditLog
+participant "Notification Service" as NotificationService
+
+note over PaymentService, WalletService
+  Preconditions:
+  Payment has funds held and is awaiting
+  a final result from the biller.
+  Do not release funds while its status is Unknown.
+end note
+
+== 1. Confirm Non-Payment ==
+
+alt Biller refuses the payment
+    Biller -> BillerAdapter: Payment refused\n(error code, failure reason)
+    BillerAdapter -> PaymentService: Confirmed failure\n(PaymentReference, reason)
+    PaymentService -> PaymentService: Set Payment Status = Failed
+
+else Biller later reports failure by callback
+    Biller -> BillerAdapter: Failure callback\n(PaymentReference, ExternalEventId, reason)
+    BillerAdapter -> PaymentService: Process callback\n(BillerId, ExternalEventId, result)
+
+    PaymentService -> PaymentService: Check callback uniqueness\n(BillerId, ExternalEventId)
+
+    alt New callback confirms non-payment
+        PaymentService -> PaymentService: Verify status is SentToBiller or Unknown
+        PaymentService -> PaymentService: Set Payment Status = Failed
+
+    else Duplicate callback
+        PaymentService -> PaymentService: Ignore and log duplicate callback
+    end
+
+else Reconciliation confirms payment was not received
+    Biller -> ReconciliationService: Send settlement file
+    ReconciliationService -> ReconciliationService: Match settlement records\nagainst PayLink payments
+    ReconciliationService -> PaymentService: Confirm payment absent\n(PaymentReference)
+    PaymentService -> PaymentService: Verify Payment Status = Unknown
+    PaymentService -> PaymentService: Set Payment Status = Failed
+
+else No final result yet
+    PaymentService -> PaymentService: Keep Payment Status = Unknown
+
+    note over PaymentService, WalletService
+      Keep the funds held.
+      Wait for a biller result or reconciliation
+      to confirm whether payment was received.
+    end note
+end
+
+note over PaymentService, Ledger
+    Every balance movement shown in this flow is recorded in the ledger
+    and has a corresponding audit record with actor, time and reason.
+end note
+== 2. Release Held Funds ==
+
+alt Payment Status = Failed and Hold Status = Active
+    PaymentService -> PaymentService: Verify confirmed failure and active hold
+
+    PaymentService -> WalletService: Release held funds(PaymentReference)
+    WalletService -> Ledger: Record release entries\n(Held decreases; Available increases)
+    Ledger --> WalletService: Release entries recorded
+    WalletService --> PaymentService: Funds released
+
+    PaymentService -> PaymentService: Set Hold Status = Released
+    PaymentService -> PaymentService: Set Payment Status = Refunded
+
+    PaymentService -> AuditLog: Record money movement\n(action, payment reference, timestamp)
+    AuditLog --> PaymentService: Audit entry recorded
+
+    PaymentService ->> NotificationService: Queue failure notification\n(reason and released amount)
+
+else Payment Status = Unknown
+    PaymentService -> PaymentService: Do not release funds
+
+else Hold already released or payment already refunded/completed
+    PaymentService -> PaymentService: Ignore duplicate release event
+end
+
+== 3. Deliver Failure Notification ==
+
+opt Failure notification was queued
+    NotificationService ->> NotificationProviders: Send SMS and push failure notifications
+
+    alt Initial delivery succeeds
+        NotificationProviders -> Customer: Deliver failure reason and released amount
+        NotificationProviders --> NotificationService: Delivered
+        NotificationService -> NotificationService: Mark Notification Status = Sent
+
+    else Initial delivery fails
+        NotificationProviders --> NotificationService: Failed
+
+        loop Up to 3 retries
+            NotificationService ->> NotificationProviders: Retry failure notification
+
+            alt Retry succeeds
+                NotificationProviders -> Customer: Deliver failure reason and released amount
+                NotificationProviders --> NotificationService: Delivered
+                NotificationService -> NotificationService: Mark Notification Status = Sent
+
+                break Notification delivered
+                end
+
+            else Retry fails
+                NotificationProviders --> NotificationService: Failed
+            end
+        end
+
+        opt All retries failed
+            NotificationService -> NotificationService: Mark Notification Status = Undelivered
+        end
+    end
+end
+
+note over PaymentService, ReconciliationService
+  If a settlement file conflicts with a payment
+  PayLink marked Failed, flag the discrepancy
+  for support review; do not change the payment
+  result automatically.
+end note
+
+note over PaymentService
+  This is the automatic release for a failed payment.
+  It is separate from FR-27, where Support approves
+  a refund request for a completed payment.
+
+  If the biller confirms payment was received,
+  follow the Completed/capture flow instead.
+end note
+
+@enduml
