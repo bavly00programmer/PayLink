@@ -1263,7 +1263,7 @@ The following six measurable non-functional requirements define the architectura
 | **NFR-3** | **Resilience & Fault Isolation** | **Biller fault isolation:** An outage, slow response (up to 10s timeout), or failure of one biller (e.g., AquaCo down) must not degrade throughput, increase latency, or block payment processing for other healthy billers (e.g., ElectroCo). | Fault-injection integration tests simulating simulated timeouts and HTTP 500 errors on mock biller endpoints. |
 | **NFR-4** | **Modifiability & Extensibility** | **Zero-impact biller addition:** Adding a new biller or updating an existing protocol adapter (such as the ElectroCo API v2 change) must touch strictly the Biller Integration module and configuration files, requiring zero changes in core payment, wallet, or ledger code. | Git diff analysis and architectural dependency rules verification in CI. |
 | **NFR-5** | **Auditability & Traceability** | **100% financial and administrative audit coverage:** Exactly 100% of wallet balance modifications and administrative state changes must generate an immutable audit log record containing who, when, what, before/after values, and why. | Database trigger / event assertion tests verifying that no ledger entry exists without an accompanying audit record. |
-| **NFR-6** | **Testability & Code Quality** | **At least 70% line coverage on domain logic:** The CI pipeline must enforce a strict code coverage threshold of $\ge$70% across domain logic, payment state transitions, and business rule services. | `dotnet test` with `coverlet.collector` reporting coverage to GitHub Actions workflow with build failure on threshold breach. |
+| **NFR-6** | **Testability & Code Quality** | **At least 70% line coverage on domain logic:** Once domain logic, payment state transitions, and business rule services are implemented, the project targets a strict line coverage threshold of $\ge$70%. | Collect coverage with `coverlet.collector` and configure the GitHub Actions workflow to fail below the threshold when domain logic is introduced. The current Phase 1 scaffold runs formatting, build, tests, and Docker image build; it does not yet collect or enforce coverage. |
 
 ---
 
@@ -1328,7 +1328,7 @@ In compliance with Phase 1 Section 3.4 requirements, the technical foundation of
 5. **Containerization & CI/CD:**
    - Multi-stage Docker containerization (`Dockerfile`).
    - `docker-compose.yml` orchestrating PostgreSQL database and PayLink API.
-   - GitHub Actions workflow (`.github/workflows/ci.yml`) enforcing automated build, lint formatting, unit tests, code coverage reporting, and container packaging.
+   - GitHub Actions workflow (`.github/workflows/ci.yml`) currently enforcing automated build, format verification, unit tests, and Docker image build. Coverage reporting and the NFR-6 threshold will be added when domain logic is introduced.
 
 ---
 
