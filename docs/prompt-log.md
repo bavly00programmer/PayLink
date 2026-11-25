@@ -189,7 +189,7 @@ Complete, valid Mermaid erDiagram syntax with entity relationships, primary keys
 ```
 
 #### Verdict:
-**Fixed and Approved.** Generated [**`Erd.mmd`**](./design/Erd.mmd) containing 22 fully normalized entities, exact decimal attributes, proper foreign-key cardinalities, and complete double-entry ledger tracking.
+**Fixed and Approved.** The initial draft described 22 normalized entities; the reviewed final [**`Erd.mmd`**](./design/Erd.mmd) contains 26 entities, exact decimal attributes, proper foreign-key cardinalities, and complete double-entry ledger tracking.
 
 ---
 
