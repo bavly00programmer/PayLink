@@ -54,6 +54,17 @@ public static class PaymentEndpoints
         .WithName("InitiatePayment")
         .AllowAnonymous();
 
+        endpoints.MapGet("/payments/{reference}", async (
+            string reference,
+            IPaymentReader reader,
+            CancellationToken cancellationToken) =>
+        {
+            var payment = await reader.FindByReferenceAsync(reference, cancellationToken);
+            return payment is null ? Results.NotFound() : Results.Ok(PaymentResponse.From(payment));
+        })
+        .WithName("GetPayment")
+        .AllowAnonymous();
+
         return endpoints;
     }
 }

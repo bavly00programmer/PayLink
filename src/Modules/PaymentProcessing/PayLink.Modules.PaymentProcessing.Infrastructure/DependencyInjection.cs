@@ -18,6 +18,7 @@ public static class DependencyInjection
         services.TryAddSingleton(new PaymentOptions());
 
         services.AddScoped<IPaymentRepository, EfPaymentRepository>();
+        services.AddScoped<IPaymentReader, EfPaymentRepository>();
         services.AddScoped<IPaymentActivityReader, EfPaymentActivityReader>();
         services.AddScoped<IFraudScreening, FraudScreeningAdapter>();
         services.AddScoped<PaymentService>();

@@ -4,7 +4,7 @@ using PayLink.Modules.PaymentProcessing.Domain.Payments;
 
 namespace PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
 
-public sealed class EfPaymentRepository : IPaymentRepository
+public sealed partial class EfPaymentRepository : IPaymentRepository
 {
     private readonly PaymentProcessingDbContext _db;
 
