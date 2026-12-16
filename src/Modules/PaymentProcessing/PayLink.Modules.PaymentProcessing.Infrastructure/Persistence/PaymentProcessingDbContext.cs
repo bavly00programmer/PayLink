@@ -22,9 +22,16 @@ public sealed class PaymentProcessingDbContext(DbContextOptions<PaymentProcessin
             payment.Property(p => p.FeeAmount).HasPrecision(18, 2);
             payment.Property(p => p.Status).HasConversion<string>().HasMaxLength(32);
 
+            // Stored as UTC ticks so date comparisons translate to SQL on every provider.
+            payment.Property(p => p.CreatedAt)
+                .HasConversion(v => v.UtcTicks, v => new DateTimeOffset(v, TimeSpan.Zero));
+
             // The database-level guarantee behind idempotency: one payment per (customer, key).
             payment.HasIndex(p => new { p.CustomerId, p.IdempotencyKey }).IsUnique();
             payment.HasIndex(p => p.Reference).IsUnique();
+
+            // Speeds up the daily-total and velocity lookups used by fraud screening.
+            payment.HasIndex(p => new { p.CustomerId, p.CreatedAt });
 
             payment.HasMany(p => p.History)
                 .WithOne()
