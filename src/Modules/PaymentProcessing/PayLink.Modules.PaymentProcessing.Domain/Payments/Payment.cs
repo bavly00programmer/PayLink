@@ -1,14 +1,18 @@
+using PayLink.Modules.PaymentProcessing.Domain.Payments.States;
+
 namespace PayLink.Modules.PaymentProcessing.Domain.Payments;
 
 public class Payment
 {
+    private IPaymentState _state = new InitiatedState();
+
     public string CustomerId { get; private set; } = "";
     public string IdempotencyKey { get; private set; } = "";
     public int BillerServiceId { get; private set; }
     public decimal BillAmount { get; private set; }
     public decimal FeeAmount { get; private set; }
     public decimal TotalAmount => BillAmount + FeeAmount;
-    public PaymentStatus Status { get; private set; } = PaymentStatus.Initiated;
+    public PaymentStatus Status => _state.Status;
 
     public static Payment Create(string customerId, string idempotencyKey,
                                  int billerServiceId, decimal billAmount, decimal feeAmount)
@@ -24,11 +28,11 @@ public class Payment
         };
     }
 
-    public void HoldFunds() => throw new NotImplementedException();
-    public void Reject() => throw new NotImplementedException();
-    public void SendToBiller() => throw new NotImplementedException();
-    public void Complete() => throw new NotImplementedException();
-    public void Fail() => throw new NotImplementedException();
-    public void MarkUnknown() => throw new NotImplementedException();
-    public void Refund() => throw new NotImplementedException();
+    public void HoldFunds() => _state = _state.HoldFunds();
+    public void Reject() => _state = _state.Reject();
+    public void SendToBiller() => _state = _state.SendToBiller();
+    public void Complete() => _state = _state.Complete();
+    public void Fail() => _state = _state.Fail();
+    public void MarkUnknown() => _state = _state.MarkUnknown();
+    public void Refund() => _state = _state.Refund();
 }
