@@ -2,7 +2,7 @@ using PayLink.Modules.PaymentProcessing.Domain.Payments.States;
 
 namespace PayLink.Modules.PaymentProcessing.Domain.Payments;
 
-public class Payment
+public partial class Payment
 {
     private readonly List<PaymentHistoryEntry> _history = new();
     private IPaymentState _state = new InitiatedState();
