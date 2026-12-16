@@ -23,23 +23,38 @@ public abstract class FraudRule
 public sealed class BlockedAccountRule : FraudRule
 {
     protected override FraudCheckResult Evaluate(FraudCheckContext context)
-        => throw new NotImplementedException();
+        => context.IsBlocked
+            ? FraudCheckResult.Fail("Account is blocked")
+            : FraudCheckResult.Pass();
 }
 
 public sealed class AmountLimitsRule(FraudOptions options) : FraudRule
 {
     protected override FraudCheckResult Evaluate(FraudCheckContext context)
-        => throw new NotImplementedException();
+    {
+        if (context.Amount < options.MinPayment)
+            return FraudCheckResult.Fail($"Amount is below the minimum of {options.MinPayment}");
+        if (context.Amount > options.MaxPayment)
+            return FraudCheckResult.Fail($"Amount is above the maximum of {options.MaxPayment}");
+        return FraudCheckResult.Pass();
+    }
 }
 
 public sealed class DailyLimitRule(FraudOptions options) : FraudRule
 {
     protected override FraudCheckResult Evaluate(FraudCheckContext context)
-        => throw new NotImplementedException();
+    {
+        var limit = context.IsVerified ? options.VerifiedDailyLimit : options.BasicDailyLimit;
+        return context.TodayTotal + context.Amount > limit
+            ? FraudCheckResult.Fail($"Daily limit of {limit} exceeded")
+            : FraudCheckResult.Pass();
+    }
 }
 
 public sealed class VelocityRule(FraudOptions options) : FraudRule
 {
     protected override FraudCheckResult Evaluate(FraudCheckContext context)
-        => throw new NotImplementedException();
+        => context.PaymentsInLastMinute > options.MaxPaymentsPerMinute
+            ? FraudCheckResult.Fail("Too many payments in a short time")
+            : FraudCheckResult.Pass();
 }
