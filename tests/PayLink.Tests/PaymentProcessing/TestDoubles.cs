@@ -141,10 +141,12 @@ internal static class TestServices
         InMemoryPaymentRepository? repo = null,
         FakeFraudScreening? fraud = null,
         FakeWalletGateway? wallet = null,
-        FakeBillerGateway? biller = null)
+        FakeBillerGateway? biller = null,
+        PaymentOptions? options = null)
         => new(
             repo ?? new InMemoryPaymentRepository(),
             fraud ?? new FakeFraudScreening(),
             wallet ?? new FakeWalletGateway(),
-            biller ?? new FakeBillerGateway());
+            biller ?? new FakeBillerGateway(),
+            options);
 }

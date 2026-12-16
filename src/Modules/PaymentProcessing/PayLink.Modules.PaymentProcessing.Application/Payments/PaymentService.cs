@@ -6,8 +6,11 @@ public sealed class PaymentService(
     IPaymentRepository repository,
     IFraudScreening fraudScreening,
     IWalletGateway wallet,
-    IBillerGateway biller)
+    IBillerGateway biller,
+    PaymentOptions? options = null)
 {
+    private readonly PaymentOptions _options = options ?? new PaymentOptions();
+
     public async Task<Payment> InitiateAsync(InitiatePaymentCommand command, CancellationToken ct = default)
     {
         var existing = await repository.FindByIdempotencyKeyAsync(command.CustomerId, command.IdempotencyKey, ct);
