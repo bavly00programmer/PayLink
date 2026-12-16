@@ -63,8 +63,7 @@ public sealed class PaymentService(
     {
         payment.SendToBiller();
 
-        var outcome = await biller.PayAsync(
-            new BillerPaymentRequest(payment.Reference, payment.BillerServiceId, payment.BillAmount), ct);
+        var outcome = await CallBillerWithTimeoutAsync(payment, ct);
 
         switch (outcome)
         {
@@ -86,5 +85,25 @@ public sealed class PaymentService(
             default:
                 throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "Unknown biller outcome");
         }
+    }
+
+    private async Task<BillerOutcome> CallBillerWithTimeoutAsync(Payment payment, CancellationToken ct)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+        var call = biller.PayAsync(
+            new BillerPaymentRequest(payment.Reference, payment.BillerServiceId, payment.BillAmount),
+            cts.Token);
+
+        var finished = await Task.WhenAny(call, Task.Delay(_options.BillerTimeout, ct));
+        if (finished == call)
+            return await call;
+
+        // Either the caller cancelled, or the biller took longer than the allowed time.
+        ct.ThrowIfCancellationRequested();
+
+        cts.Cancel();
+        _ = call.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+        return BillerOutcome.Timeout;
     }
 }
