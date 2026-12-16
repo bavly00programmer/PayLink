@@ -6,6 +6,8 @@ public class Payment
 {
     private IPaymentState _state = new InitiatedState();
 
+
+    public string Reference { get; private set; } = $"PAY-{Guid.NewGuid():N}";
     public string CustomerId { get; private set; } = "";
     public string IdempotencyKey { get; private set; } = "";
     public int BillerServiceId { get; private set; }

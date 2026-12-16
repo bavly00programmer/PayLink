@@ -2,7 +2,10 @@ using PayLink.Modules.PaymentProcessing.Domain.Payments;
 
 namespace PayLink.Modules.PaymentProcessing.Application.Payments;
 
-public sealed class PaymentService(IPaymentRepository repository)
+public sealed class PaymentService(
+    IPaymentRepository repository,
+    IFraudScreening fraudScreening,
+    IWalletGateway wallet)
 {
     public async Task<Payment> InitiateAsync(InitiatePaymentCommand command, CancellationToken cancellationToken = default)
     {
