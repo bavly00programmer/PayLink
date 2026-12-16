@@ -27,14 +27,14 @@ public sealed class PaymentBillerOutcomeTests
     }
 
     [Fact]
-    public async Task Biller_Refusal_Releases_The_Hold_And_Refunds()
+    public async Task Biller_Refusal_Fails_The_Payment_And_Releases_The_Hold()
     {
         var wallet = new FakeWalletGateway();
         var service = TestServices.Create(wallet: wallet, biller: new FakeBillerGateway(BillerOutcome.Refused));
 
         var payment = await service.InitiateAsync(Cmd());
 
-        Assert.Equal(PaymentStatus.Refunded, payment.Status);
+        Assert.Equal(PaymentStatus.Failed, payment.Status);
         Assert.Equal(payment.Reference, Assert.Single(wallet.Released));
         Assert.Empty(wallet.Captured);
     }
