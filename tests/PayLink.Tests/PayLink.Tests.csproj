@@ -23,4 +23,9 @@
     <ProjectReference Include="..\..\src\PayLink.Api\PayLink.Api.csproj" />
   </ItemGroup>
 
+
+    <ItemGroup>
+    <ProjectReference Include="..\..\src\Modules\FraudChecks\PayLink.Modules.FraudChecks.Domain\PayLink.Modules.FraudChecks.Domain.csproj" />
+  </ItemGroup>
+
 </Project>
