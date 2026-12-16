@@ -5,66 +5,133 @@ namespace PayLink.Tests.PaymentProcessing;
 
 internal sealed class InMemoryPaymentRepository : IPaymentRepository
 {
-    public List<Payment> Items { get; } = new();
+    private readonly object _gate = new();
+    private readonly List<Payment> _items = new();
+
+    public IReadOnlyList<Payment> Items
+    {
+        get { lock (_gate) return _items.ToList(); }
+    }
 
     public Task<Payment?> FindByIdempotencyKeyAsync(string customerId, string idempotencyKey, CancellationToken cancellationToken = default)
-        => Task.FromResult(Items.FirstOrDefault(p => p.CustomerId == customerId && p.IdempotencyKey == idempotencyKey));
+    {
+        lock (_gate)
+            return Task.FromResult(_items.FirstOrDefault(p => p.CustomerId == customerId && p.IdempotencyKey == idempotencyKey));
+    }
 
     public Task AddAsync(Payment payment, CancellationToken cancellationToken = default)
     {
-        Items.Add(payment);
+        lock (_gate)
+        {
+            if (_items.Any(p => p.CustomerId == payment.CustomerId && p.IdempotencyKey == payment.IdempotencyKey))
+                throw new DuplicatePaymentException(payment.CustomerId, payment.IdempotencyKey);
+
+            _items.Add(payment);
+        }
+
         return Task.CompletedTask;
     }
+
+    public Task UpdateAsync(Payment payment, CancellationToken cancellationToken = default)
+        => Task.CompletedTask; // the same instance is already stored in memory
 }
 
 internal sealed class FakeFraudScreening(bool passes = true) : IFraudScreening
 {
-    public int Calls { get; private set; }
+    private int _calls;
+
+    public int Calls => _calls;
 
     public Task<FraudScreeningResult> ScreenAsync(FraudScreeningRequest request, CancellationToken cancellationToken = default)
     {
-        Calls++;
+        Interlocked.Increment(ref _calls);
         return Task.FromResult(new FraudScreeningResult(passes, passes ? null : "Blocked by fraud rules"));
     }
 }
 
-internal sealed class FakeWalletGateway(bool canHold = true) : IWalletGateway
+internal sealed class FakeWalletGateway(bool canHold = true, decimal? balance = null) : IWalletGateway
 {
-    public List<(string CustomerId, string Reference, decimal Amount)> Holds { get; } = new();
-    public List<string> Released { get; } = new();
-    public List<string> Captured { get; } = new();
+    private readonly object _gate = new();
+    private readonly List<(string CustomerId, string Reference, decimal Amount)> _holds = new();
+    private readonly List<string> _released = new();
+    private readonly List<string> _captured = new();
+    private decimal _available = balance ?? decimal.MaxValue;
+
+    public IReadOnlyList<(string CustomerId, string Reference, decimal Amount)> Holds
+    {
+        get { lock (_gate) return _holds.ToList(); }
+    }
+
+    public IReadOnlyList<string> Released
+    {
+        get { lock (_gate) return _released.ToList(); }
+    }
+
+    public IReadOnlyList<string> Captured
+    {
+        get { lock (_gate) return _captured.ToList(); }
+    }
+
+    public decimal Available
+    {
+        get { lock (_gate) return _available; }
+    }
 
     public Task<bool> TryHoldAsync(string customerId, string paymentReference, decimal amount, CancellationToken cancellationToken = default)
     {
-        if (!canHold)
-            return Task.FromResult(false);
+        lock (_gate)
+        {
+            if (!canHold || amount > _available)
+                return Task.FromResult(false);
 
-        Holds.Add((customerId, paymentReference, amount));
-        return Task.FromResult(true);
+            _available -= amount;
+            _holds.Add((customerId, paymentReference, amount));
+            return Task.FromResult(true);
+        }
     }
 
     public Task ReleaseAsync(string paymentReference, CancellationToken cancellationToken = default)
     {
-        Released.Add(paymentReference);
+        lock (_gate)
+        {
+            var hold = _holds.FirstOrDefault(h => h.Reference == paymentReference);
+            if (hold.Reference is not null)
+                _available += hold.Amount;
+
+            _released.Add(paymentReference);
+        }
+
         return Task.CompletedTask;
     }
 
     public Task CaptureAsync(string paymentReference, CancellationToken cancellationToken = default)
     {
-        Captured.Add(paymentReference);
+        lock (_gate)
+            _captured.Add(paymentReference);
+
         return Task.CompletedTask;
     }
 }
 
-
-internal sealed class FakeBillerGateway(BillerOutcome outcome = BillerOutcome.Success) : IBillerGateway
+internal sealed class FakeBillerGateway(BillerOutcome outcome = BillerOutcome.Success, int delayMs = 0) : IBillerGateway
 {
-    public List<BillerPaymentRequest> Requests { get; } = new();
+    private readonly object _gate = new();
+    private readonly List<BillerPaymentRequest> _requests = new();
 
-    public Task<BillerOutcome> PayAsync(BillerPaymentRequest request, CancellationToken cancellationToken = default)
+    public IReadOnlyList<BillerPaymentRequest> Requests
     {
-        Requests.Add(request);
-        return Task.FromResult(outcome);
+        get { lock (_gate) return _requests.ToList(); }
+    }
+
+    public async Task<BillerOutcome> PayAsync(BillerPaymentRequest request, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+            _requests.Add(request);
+
+        if (delayMs > 0)
+            await Task.Delay(delayMs, cancellationToken);
+
+        return outcome;
     }
 }
 
