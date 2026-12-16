@@ -1,0 +1,124 @@
+using System.Net;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
+using PayLink.Api.Endpoints;
+using PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
+
+namespace PayLink.Tests.PaymentProcessing;
+
+public sealed class PaymentApiFactory : WebApplicationFactory<Program>
+{
+    private readonly SqliteConnection _connection = new("DataSource=:memory:");
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        _connection.Open();
+
+        builder.ConfigureServices(services =>
+        {
+            // Replace the SQL Server registration of the payments DbContext with an in-memory SQLite database.
+            var toRemove = services
+                .Where(d => d.ServiceType == typeof(DbContextOptions<PaymentProcessingDbContext>)
+                            || d.ServiceType == typeof(IDbContextOptionsConfiguration<PaymentProcessingDbContext>))
+                .ToList();
+            foreach (var descriptor in toRemove) services.Remove(descriptor);
+
+            services.AddDbContext<PaymentProcessingDbContext>(options => options.UseSqlite(_connection));
+        });
+    }
+
+    public void EnsureDatabase()
+    {
+        using var scope = Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<PaymentProcessingDbContext>().Database.EnsureCreated();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing) _connection.Dispose();
+    }
+}
+
+public sealed class PaymentEndpointTests : IClassFixture<PaymentApiFactory>
+{
+    private readonly HttpClient _client;
+
+    public PaymentEndpointTests(PaymentApiFactory factory)
+    {
+        factory.EnsureDatabase();
+        _client = factory.CreateClient();
+    }
+
+    private Task<HttpResponseMessage> PostAsync(string customerId, decimal amount, string? idempotencyKey)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/payments")
+        {
+            Content = JsonContent.Create(new InitiatePaymentRequest(customerId, 1, amount))
+        };
+        if (idempotencyKey is not null) request.Headers.Add("Idempotency-Key", idempotencyKey);
+        return _client.SendAsync(request);
+    }
+
+    private static string NewId() => Guid.NewGuid().ToString("N");
+
+    [Fact]
+    public async Task Successful_Payment_Completes_With_Fee_And_Total()
+    {
+        using var response = await PostAsync(NewId(), 100m, NewId());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<PaymentResponse>();
+        Assert.NotNull(body);
+        Assert.Equal("Completed", body.Status);
+        Assert.Equal(2.50m, body.FeeAmount);
+        Assert.Equal(102.50m, body.TotalAmount);
+    }
+
+    [Fact]
+    public async Task Duplicate_Request_With_Same_Idempotency_Key_Returns_The_Same_Payment()
+    {
+        var customer = NewId();
+        var key = NewId();
+
+        var first = await (await PostAsync(customer, 50m, key)).Content.ReadFromJsonAsync<PaymentResponse>();
+        var second = await (await PostAsync(customer, 50m, key)).Content.ReadFromJsonAsync<PaymentResponse>();
+
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.Equal(first.Reference, second.Reference);
+    }
+
+    [Fact]
+    public async Task Biller_Refusal_Returns_A_Failed_Payment()
+    {
+        using var response = await PostAsync(NewId(), 13m, NewId()); // simulated biller refuses amount 13
+
+        var body = await response.Content.ReadFromJsonAsync<PaymentResponse>();
+        Assert.NotNull(body);
+        Assert.Equal("Failed", body.Status);
+    }
+
+    [Fact]
+    public async Task Biller_Timeout_Leaves_The_Payment_Unknown()
+    {
+        using var response = await PostAsync(NewId(), 99m, NewId()); // simulated biller times out on amount 99
+
+        var body = await response.Content.ReadFromJsonAsync<PaymentResponse>();
+        Assert.NotNull(body);
+        Assert.Equal("Unknown", body.Status);
+    }
+
+    [Fact]
+    public async Task Missing_Idempotency_Key_Is_A_Bad_Request()
+    {
+        using var response = await PostAsync(NewId(), 100m, null);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+}
