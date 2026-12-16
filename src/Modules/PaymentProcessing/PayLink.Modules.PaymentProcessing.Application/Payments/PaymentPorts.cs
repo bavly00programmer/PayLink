@@ -15,3 +15,19 @@ public interface IWalletGateway
     Task ReleaseAsync(string paymentReference, CancellationToken cancellationToken = default);
     Task CaptureAsync(string paymentReference, CancellationToken cancellationToken = default);
 }
+
+
+
+public enum BillerOutcome
+{
+    Success,
+    Refused,
+    Timeout
+}
+
+public sealed record BillerPaymentRequest(string PaymentReference, int BillerServiceId, decimal Amount);
+
+public interface IBillerGateway
+{
+    Task<BillerOutcome> PayAsync(BillerPaymentRequest request, CancellationToken cancellationToken = default);
+}

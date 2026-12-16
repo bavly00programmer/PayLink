@@ -5,7 +5,7 @@ namespace PayLink.Tests.PaymentProcessing;
 public sealed class IdempotencyTests
 {
     private static PaymentService NewService(InMemoryPaymentRepository repo)
-        => new(repo, new FakeFraudScreening(), new FakeWalletGateway());
+       => TestServices.Create(repo);
 
     private static InitiatePaymentCommand Cmd(string customer = "cust-1", string key = "key-1", decimal amount = 100m)
         => new(customer, key, 1, amount, 2.5m);

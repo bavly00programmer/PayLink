@@ -5,7 +5,8 @@ namespace PayLink.Modules.PaymentProcessing.Application.Payments;
 public sealed class PaymentService(
     IPaymentRepository repository,
     IFraudScreening fraudScreening,
-    IWalletGateway wallet)
+    IWalletGateway wallet,
+    IBillerGateway biller)
 {
     public async Task<Payment> InitiateAsync(InitiatePaymentCommand command, CancellationToken cancellationToken = default)
     {

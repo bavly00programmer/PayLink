@@ -55,3 +55,29 @@ internal sealed class FakeWalletGateway(bool canHold = true) : IWalletGateway
         return Task.CompletedTask;
     }
 }
+
+
+internal sealed class FakeBillerGateway(BillerOutcome outcome = BillerOutcome.Success) : IBillerGateway
+{
+    public List<BillerPaymentRequest> Requests { get; } = new();
+
+    public Task<BillerOutcome> PayAsync(BillerPaymentRequest request, CancellationToken cancellationToken = default)
+    {
+        Requests.Add(request);
+        return Task.FromResult(outcome);
+    }
+}
+
+internal static class TestServices
+{
+    public static PaymentService Create(
+        InMemoryPaymentRepository? repo = null,
+        FakeFraudScreening? fraud = null,
+        FakeWalletGateway? wallet = null,
+        FakeBillerGateway? biller = null)
+        => new(
+            repo ?? new InMemoryPaymentRepository(),
+            fraud ?? new FakeFraudScreening(),
+            wallet ?? new FakeWalletGateway(),
+            biller ?? new FakeBillerGateway());
+}
