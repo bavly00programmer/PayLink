@@ -73,9 +73,9 @@ public sealed class PaymentService(
                 break;
 
             case BillerOutcome.Refused:
+                // Hard case #3: the payment becomes Failed and the hold is released.
                 payment.Fail();
                 await wallet.ReleaseAsync(payment.Reference, ct);
-                payment.Refund();
                 break;
 
             case BillerOutcome.Timeout:
