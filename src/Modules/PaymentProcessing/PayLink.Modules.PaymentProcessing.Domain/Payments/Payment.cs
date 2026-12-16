@@ -6,7 +6,6 @@ public class Payment
 {
     private IPaymentState _state = new InitiatedState();
 
-
     public string Reference { get; private set; } = $"PAY-{Guid.NewGuid():N}";
     public string CustomerId { get; private set; } = "";
     public string IdempotencyKey { get; private set; } = "";
@@ -16,10 +15,13 @@ public class Payment
     public decimal TotalAmount => BillAmount + FeeAmount;
     public PaymentStatus Status => _state.Status;
 
-    public static Payment Create(string customerId, string idempotencyKey,
-                                 int billerServiceId, decimal billAmount, decimal feeAmount)
+    public IReadOnlyList<PaymentHistoryEntry> History => Array.Empty<PaymentHistoryEntry>(); // skeleton: Red
+
+    public static Payment Create(string customerId, string idempotencyKey, int billerServiceId, decimal billAmount, decimal feeAmount)
     {
-        if (billAmount <= 0) throw new ArgumentException("Amount must be positive");
+        if (billAmount <= 0)
+            throw new ArgumentException("Amount must be positive");
+
         return new Payment
         {
             CustomerId = customerId,
