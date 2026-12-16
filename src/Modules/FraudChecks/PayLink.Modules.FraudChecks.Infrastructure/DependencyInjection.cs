@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using PayLink.Modules.FraudChecks.Application;
 using PayLink.Modules.FraudChecks.Domain.Rules;
 using PayLink.Modules.FraudChecks.Infrastructure.Persistence;
 namespace PayLink.Modules.FraudChecks.Infrastructure;
@@ -14,6 +15,7 @@ public static class DependencyInjection
 
         var fraudOptions = configuration.GetSection("FraudChecks").Get<FraudOptions>() ?? new FraudOptions();
         services.AddSingleton(fraudOptions);
+        services.AddSingleton<IFraudCheckService, FraudCheckService>();
 
         return services;
     }
