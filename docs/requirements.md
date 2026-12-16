@@ -1258,7 +1258,7 @@ The following six measurable non-functional requirements define the architectura
 
 | ID | Quality Attribute | Requirement Specification & Metric Target | Verification Method |
 |---|---|---|---|
-| **NFR-1** | **Correctness (Financial)** | **Zero double charges and zero negative balances:** Under concurrent identical requests and race-condition simulations, the system must produce exactly one charge and never permit an available balance to drop below 0.00 EGP. | Automated concurrency integration tests simulating simultaneous payments and idempotent retries against a PostgreSQL test database. |
+| **NFR-1** | **Correctness (Financial)** | **Zero double charges and zero negative balances:** Under concurrent identical requests and race-condition simulations, the system must produce exactly one charge and never permit an available balance to drop below 0.00 EGP. | Automated concurrency integration tests simulating simultaneous payments and idempotent retries against a SQL Server test database. |
 | **NFR-2** | **Performance & Throughput** | **100 payments per second sustained for 1 minute:** The API and database must sustain a sustained throughput of 100 successful payment workflows per second for 60 consecutive seconds with a p95 response time under 500 ms against mock billers. | Load testing tool (k6 or NBomber) executed against the Docker Compose stack. |
 | **NFR-3** | **Resilience & Fault Isolation** | **Biller fault isolation:** An outage, slow response (up to 10s timeout), or failure of one biller (e.g., AquaCo down) must not degrade throughput, increase latency, or block payment processing for other healthy billers (e.g., ElectroCo). | Fault-injection integration tests simulating simulated timeouts and HTTP 500 errors on mock biller endpoints. |
 | **NFR-4** | **Modifiability & Extensibility** | **Zero-impact biller addition:** Adding a new biller or updating an existing protocol adapter (such as the ElectroCo API v2 change) must touch strictly the Biller Integration module and configuration files, requiring zero changes in core payment, wallet, or ledger code. | Git diff analysis and architectural dependency rules verification in CI. |
@@ -1315,19 +1315,19 @@ The table below consolidates all 28 Functional Requirements and 6 Non-Functional
 In compliance with Phase 1 Section 3.4 requirements, the technical foundation of PayLink is declared and fixed as follows:
 
 1. **Programming Language & Runtime:**
-   - **.NET 10 (C# 13)** utilizing ASP.NET Core Web API with nullable reference types and minimal API routing.
+   - **.NET 10 (C# 14)** utilizing ASP.NET Core Web API with nullable reference types and minimal API routing.
 2. **Persistence & Database Engine:**
-   - **PostgreSQL 16** (Relational Database) with Entity Framework Core migrations tracked in version control. Schema satisfies $\ge$10 relational tables (modeled in `docs/design/Erd.mmd`).
+   - **SQL Server 2022** (Relational Database) with Entity Framework Core migrations tracked in version control. Schema satisfies $\ge$10 relational tables (modeled in `docs/design/Erd.mmd`).
 3. **Core Architectural Style:**
    - **Modular Monolith** organized with clean, hexagonal architecture seams separating Domain, Application, Infrastructure, and API layers.
-   - Modules (Accounts & Wallet, Biller Catalog, Payment Processing, Biller Integration, Fees & Commissions, Notifications, Fraud Checks, Reconciliation) maintain strict public interfaces.
+   - Modules (Accounts (Identity & Wallet), Biller Catalog, Payment Processing, Biller Integration, Fees & Commissions, Fraud Checks, Notifications, Reconciliation, Audit) maintain strict public interfaces.
    - In Phase 2, Notifications and Reconciliation will evolve to asynchronous, event-driven integration over a message broker (RabbitMQ or in-memory channel abstraction) with an accompanying Architecture Decision Record (ADR).
 4. **API & Interface Protocols:**
    - RESTful JSON endpoints documented using OpenAPI / Swagger specifications.
    - Dedicated webhook callback endpoint for asynchronous biller events.
 5. **Containerization & CI/CD:**
    - Multi-stage Docker containerization (`Dockerfile`).
-   - `docker-compose.yml` orchestrating PostgreSQL database and PayLink API.
+   - `docker-compose.yml` orchestrating SQL Server database and PayLink API.
    - GitHub Actions workflow (`.github/workflows/ci.yml`) currently enforcing automated build, format verification, unit tests, and Docker image build. Coverage reporting and the NFR-6 threshold will be added when domain logic is introduced.
 
 ---
@@ -1428,7 +1428,7 @@ The team has verified this requirements pack against all Phase 1 criteria:
 - [x] Both positive paths and failure/edge cases specified for every requirement.
 - [x] All 6 Non-Functional Requirements defined with measurable targets and testing strategies.
 - [x] Consolidated Requirements Priority Matrix established.
-- [x] Technology stack (.NET 10, PostgreSQL 16, Modular Monolith) officially declared.
+- [x] Technology stack (.NET 10, SQL Server 2022, Modular Monolith) officially declared.
 - [x] Confirmed business rules documented in full configuration alignment.
 - [x] 25 identified ambiguities resolved with documented architectural decisions.
 - [x] Payment lifecycle consistency resolved between Section 2.5 and FR-27.

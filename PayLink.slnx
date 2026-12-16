@@ -2,6 +2,56 @@
   <Folder Name="/src/">
     <Project Path="src/PayLink.Api/PayLink.Api.csproj" />
   </Folder>
+  <Folder Name="/src/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/PayLink.BuildingBlocks.Contracts/PayLink.BuildingBlocks.Contracts.csproj" />
+    <Project Path="src/BuildingBlocks/PayLink.BuildingBlocks.InProcess/PayLink.BuildingBlocks.InProcess.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Accounts/">
+    <Project Path="src/Modules/Accounts/PayLink.Modules.Accounts.Application/PayLink.Modules.Accounts.Application.csproj" />
+    <Project Path="src/Modules/Accounts/PayLink.Modules.Accounts.Domain/PayLink.Modules.Accounts.Domain.csproj" />
+    <Project Path="src/Modules/Accounts/PayLink.Modules.Accounts.Infrastructure/PayLink.Modules.Accounts.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Audit/">
+    <Project Path="src/Modules/Audit/PayLink.Modules.Audit.Application/PayLink.Modules.Audit.Application.csproj" />
+    <Project Path="src/Modules/Audit/PayLink.Modules.Audit.Domain/PayLink.Modules.Audit.Domain.csproj" />
+    <Project Path="src/Modules/Audit/PayLink.Modules.Audit.Infrastructure/PayLink.Modules.Audit.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/BillerCatalog/">
+    <Project Path="src/Modules/BillerCatalog/PayLink.Modules.BillerCatalog.Application/PayLink.Modules.BillerCatalog.Application.csproj" />
+    <Project Path="src/Modules/BillerCatalog/PayLink.Modules.BillerCatalog.Domain/PayLink.Modules.BillerCatalog.Domain.csproj" />
+    <Project Path="src/Modules/BillerCatalog/PayLink.Modules.BillerCatalog.Infrastructure/PayLink.Modules.BillerCatalog.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/BillerIntegration/">
+    <Project Path="src/Modules/BillerIntegration/PayLink.Modules.BillerIntegration.Application/PayLink.Modules.BillerIntegration.Application.csproj" />
+    <Project Path="src/Modules/BillerIntegration/PayLink.Modules.BillerIntegration.Domain/PayLink.Modules.BillerIntegration.Domain.csproj" />
+    <Project Path="src/Modules/BillerIntegration/PayLink.Modules.BillerIntegration.Infrastructure/PayLink.Modules.BillerIntegration.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/FeesAndCommissions/">
+    <Project Path="src/Modules/FeesAndCommissions/PayLink.Modules.FeesAndCommissions.Application/PayLink.Modules.FeesAndCommissions.Application.csproj" />
+    <Project Path="src/Modules/FeesAndCommissions/PayLink.Modules.FeesAndCommissions.Domain/PayLink.Modules.FeesAndCommissions.Domain.csproj" />
+    <Project Path="src/Modules/FeesAndCommissions/PayLink.Modules.FeesAndCommissions.Infrastructure/PayLink.Modules.FeesAndCommissions.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/FraudChecks/">
+    <Project Path="src/Modules/FraudChecks/PayLink.Modules.FraudChecks.Application/PayLink.Modules.FraudChecks.Application.csproj" />
+    <Project Path="src/Modules/FraudChecks/PayLink.Modules.FraudChecks.Domain/PayLink.Modules.FraudChecks.Domain.csproj" />
+    <Project Path="src/Modules/FraudChecks/PayLink.Modules.FraudChecks.Infrastructure/PayLink.Modules.FraudChecks.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Notifications/">
+    <Project Path="src/Modules/Notifications/PayLink.Modules.Notifications.Application/PayLink.Modules.Notifications.Application.csproj" />
+    <Project Path="src/Modules/Notifications/PayLink.Modules.Notifications.Domain/PayLink.Modules.Notifications.Domain.csproj" />
+    <Project Path="src/Modules/Notifications/PayLink.Modules.Notifications.Infrastructure/PayLink.Modules.Notifications.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/PaymentProcessing/">
+    <Project Path="src/Modules/PaymentProcessing/PayLink.Modules.PaymentProcessing.Application/PayLink.Modules.PaymentProcessing.Application.csproj" />
+    <Project Path="src/Modules/PaymentProcessing/PayLink.Modules.PaymentProcessing.Domain/PayLink.Modules.PaymentProcessing.Domain.csproj" />
+    <Project Path="src/Modules/PaymentProcessing/PayLink.Modules.PaymentProcessing.Infrastructure/PayLink.Modules.PaymentProcessing.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Reconciliation/">
+    <Project Path="src/Modules/Reconciliation/PayLink.Modules.Reconciliation.Application/PayLink.Modules.Reconciliation.Application.csproj" />
+    <Project Path="src/Modules/Reconciliation/PayLink.Modules.Reconciliation.Domain/PayLink.Modules.Reconciliation.Domain.csproj" />
+    <Project Path="src/Modules/Reconciliation/PayLink.Modules.Reconciliation.Infrastructure/PayLink.Modules.Reconciliation.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/PayLink.Tests/PayLink.Tests.csproj" />
   </Folder>
