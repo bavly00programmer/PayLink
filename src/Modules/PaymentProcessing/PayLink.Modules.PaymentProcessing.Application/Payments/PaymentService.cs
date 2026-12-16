@@ -21,6 +21,22 @@ public sealed class PaymentService(
             command.BillAmount,
             command.FeeAmount);
 
+        var screening = await fraudScreening.ScreenAsync(
+            new FraudScreeningRequest(payment.CustomerId, payment.BillAmount), cancellationToken);
+
+        if (!screening.Passed)
+        {
+            payment.Reject();
+        }
+        else if (await wallet.TryHoldAsync(payment.CustomerId, payment.Reference, payment.TotalAmount, cancellationToken))
+        {
+            payment.HoldFunds();
+        }
+        else
+        {
+            payment.Reject();
+        }
+
         await repository.AddAsync(payment, cancellationToken);
         return payment;
     }
