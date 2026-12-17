@@ -76,37 +76,37 @@ public sealed class WalletGatewayTests : IAsyncLifetime
     }
 
     [Fact]
-public async Task Release_Is_Idempotent_And_Restores_Available_Funds()
-{
-    var gateway = new WalletGateway(_db, TimeProvider.System);
+    public async Task Release_Is_Idempotent_And_Restores_Available_Funds()
+    {
+        var gateway = new WalletGateway(_db, TimeProvider.System);
 
-    Assert.True(await gateway.TryHoldAsync("customer-1", "PAY-3", 80m));
+        Assert.True(await gateway.TryHoldAsync("customer-1", "PAY-3", 80m));
 
-    await gateway.ReleaseAsync("PAY-3");
-    await gateway.ReleaseAsync("PAY-3");
+        await gateway.ReleaseAsync("PAY-3");
+        await gateway.ReleaseAsync("PAY-3");
 
-    var balance = await new WalletService(_db, TimeProvider.System)
-        .GetBalanceAsync("customer-1");
+        var balance = await new WalletService(_db, TimeProvider.System)
+            .GetBalanceAsync("customer-1");
 
-    Assert.NotNull(balance);
-    Assert.Equal(100m, balance.AvailableBalance);
-    Assert.Equal(0m, balance.HeldBalance);
+        Assert.NotNull(balance);
+        Assert.Equal(100m, balance.AvailableBalance);
+        Assert.Equal(0m, balance.HeldBalance);
 
-    var releaseEntries = await _db.LedgerEntries
-        .Where(x => x.ReferenceId == "PAY-3"
-            && x.EntryType == LedgerEntryType.Release)
-        .ToListAsync();
+        var releaseEntries = await _db.LedgerEntries
+            .Where(x => x.ReferenceId == "PAY-3"
+                && x.EntryType == LedgerEntryType.Release)
+            .ToListAsync();
 
-    Assert.Equal(2, releaseEntries.Count);
+        Assert.Equal(2, releaseEntries.Count);
 
-    Assert.Single(releaseEntries, x =>
-        x.BalanceBucket == BalanceBucket.Held &&
-        x.Amount == -80m);
+        Assert.Single(releaseEntries, x =>
+            x.BalanceBucket == BalanceBucket.Held &&
+            x.Amount == -80m);
 
-    Assert.Single(releaseEntries, x =>
-        x.BalanceBucket == BalanceBucket.Available &&
-        x.Amount == 80m);
-}
+        Assert.Single(releaseEntries, x =>
+            x.BalanceBucket == BalanceBucket.Available &&
+            x.Amount == 80m);
+    }
 
     [Fact]
     public async Task Capture_Is_Idempotent_And_Does_Not_Release_Funds()
