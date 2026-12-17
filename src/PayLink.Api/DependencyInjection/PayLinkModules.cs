@@ -31,7 +31,8 @@ public static class PayLinkModules
     public static IServiceCollection AddPayLinkModules(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddInProcessEventBus();
-        services.TryAddSingleton<IFeeCalculator, DefaultFeeCalculator>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.Configure<FeePromotionOptions>(configuration.GetSection(FeePromotionOptions.SectionName));
         services.AddAccountsModule(configuration);
         services.AddBillerCatalogModule(configuration);
         services.AddPaymentProcessingModule(configuration);
@@ -45,7 +46,12 @@ public static class PayLinkModules
 
         if (configuration.GetValue<bool>("BillerIntegration:UseLiveAdapters"))
         {
+            services.TryAddScoped<IFeeCalculator, CategoryAndPromotionFeeCalculator>();
             services.Replace(ServiceDescriptor.Scoped<IBillerGateway, BillerGatewayAdapter>());
+        }
+        else
+        {
+            services.TryAddSingleton<IFeeCalculator, DefaultFeeCalculator>();
         }
 
         return services;

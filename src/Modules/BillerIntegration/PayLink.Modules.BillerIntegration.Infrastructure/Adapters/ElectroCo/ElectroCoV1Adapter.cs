@@ -29,7 +29,10 @@ public sealed class ElectroCoV1Adapter(HttpClient httpClient, IOptions<ElectroCo
             {
                 if (IsSuccessResponse(statusCode, payload) && payload!.BillAmount is not null)
                 {
-                    return new BillInquiryResult(BillerOutcome.Success, payload.BillAmount);
+                    return new BillInquiryResult(
+                        BillerOutcome.Success,
+                        payload.BillAmount,
+                        ExternalReference: payload.TransactionId);
                 }
 
                 return new BillInquiryResult(

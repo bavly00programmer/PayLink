@@ -23,7 +23,8 @@ public sealed record BillInquiryResult(
     BillerOutcome Outcome,
     decimal? BillAmount = null,
     string? ErrorCode = null,
-    string? Reason = null);
+    string? Reason = null,
+    string? ExternalReference = null);
 
 public sealed record BillerPayRequest(
     string PaymentReference,
