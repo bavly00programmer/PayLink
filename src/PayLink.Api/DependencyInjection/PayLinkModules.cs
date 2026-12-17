@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using PayLink.Api.Integrations;
 using PayLink.BuildingBlocks.Contracts;
 using PayLink.BuildingBlocks.InProcess;
 using PayLink.Modules.Accounts.Infrastructure;
@@ -8,6 +9,7 @@ using PayLink.Modules.Audit.Infrastructure;
 using PayLink.Modules.Audit.Infrastructure.Persistence;
 using PayLink.Modules.BillerCatalog.Infrastructure;
 using PayLink.Modules.BillerCatalog.Infrastructure.Persistence;
+using PayLink.Modules.BillerIntegration.Application.Billers;
 using PayLink.Modules.BillerIntegration.Infrastructure;
 using PayLink.Modules.BillerIntegration.Infrastructure.Persistence;
 using PayLink.Modules.FeesAndCommissions.Infrastructure;
@@ -16,6 +18,7 @@ using PayLink.Modules.FraudChecks.Infrastructure;
 using PayLink.Modules.FraudChecks.Infrastructure.Persistence;
 using PayLink.Modules.Notifications.Infrastructure;
 using PayLink.Modules.Notifications.Infrastructure.Persistence;
+using PayLink.Modules.PaymentProcessing.Application.Payments;
 using PayLink.Modules.PaymentProcessing.Infrastructure;
 using PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
 using PayLink.Modules.Reconciliation.Infrastructure;
@@ -38,6 +41,13 @@ public static class PayLinkModules
         services.AddNotificationsModule(configuration);
         services.AddReconciliationModule(configuration);
         services.AddAuditModule(configuration);
+        services.AddScoped<IPaymentResolutionGateway, PaymentResolutionGateway>();
+
+        if (configuration.GetValue<bool>("BillerIntegration:UseLiveAdapters"))
+        {
+            services.Replace(ServiceDescriptor.Scoped<IBillerGateway, BillerGatewayAdapter>());
+        }
+
         return services;
     }
 

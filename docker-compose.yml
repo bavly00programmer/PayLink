@@ -27,6 +27,33 @@ services:
         condition: service_healthy
     restart: "no"
 
+  mock-electroco:
+    build:
+      context: .
+      dockerfile: src/PayLink.MockBillerHost/Dockerfile
+    environment:
+      BILLER_MODE: electroco
+    ports:
+      - "5101:8080"
+
+  mock-aquaco:
+    build:
+      context: .
+      dockerfile: src/PayLink.MockBillerHost/Dockerfile
+    environment:
+      BILLER_MODE: aquaco
+    ports:
+      - "5102:8080"
+
+  mock-topupnet:
+    build:
+      context: .
+      dockerfile: src/PayLink.MockBillerHost/Dockerfile
+    environment:
+      BILLER_MODE: topupnet
+    ports:
+      - "5103:8080"
+
   api:
     build: .
     ports:
@@ -34,9 +61,19 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__PayLink: Server=sqlserver,1433;Database=PayLink;User Id=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env};Encrypt=True;TrustServerCertificate=True
+      BillerIntegration__UseLiveAdapters: "true"
+      BillerIntegration__ElectroCo__BaseUrl: "http://mock-electroco:8080"
+      Database__MigrateOnStartup: "true"
+      Workers__Enabled: "true"
     depends_on:
       db-init:
         condition: service_completed_successfully
+      mock-electroco:
+        condition: service_started
+      mock-aquaco:
+        condition: service_started
+      mock-topupnet:
+        condition: service_started
 
 volumes:
   sqlserver-data:
