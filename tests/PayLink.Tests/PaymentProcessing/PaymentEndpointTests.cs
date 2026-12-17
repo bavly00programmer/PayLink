@@ -6,6 +6,9 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using PayLink.Modules.PaymentProcessing.Application.Payments;
+using PayLink.Modules.PaymentProcessing.Infrastructure;
 using PayLink.Api.Endpoints;
 using PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
 using PayLink.Modules.FeesAndCommissions.Infrastructure.Persistence;
@@ -38,6 +41,12 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
                 || d.ServiceType == typeof(IDbContextOptionsConfiguration<FeesAndCommissionsDbContext>)).ToList();
             foreach (var descriptor in feeOptions) services.Remove(descriptor);
             services.AddDbContext<FeesAndCommissionsDbContext>(options => options.UseSqlite(_feesConnection));
+            // These endpoint tests target Payment Processing behavior. Wallet and customer risk
+            // are supplied by deterministic test adapters; Accounts has separate integration tests.
+            services.RemoveAll<IWalletGateway>();
+            services.RemoveAll<ICustomerRiskProfileProvider>();
+            services.AddScoped<IWalletGateway, SimulatedWalletGateway>();
+            services.AddScoped<ICustomerRiskProfileProvider, SimulatedRiskProfileProvider>();
         });
     }
 

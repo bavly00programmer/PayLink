@@ -23,7 +23,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\PayLink.Api\PayLink.Api.csproj" />
   </ItemGroup>
-  
+
    <ItemGroup>
     <ProjectReference Include="..\..\src\Modules\PaymentProcessing\PayLink.Modules.PaymentProcessing.Domain\PayLink.Modules.PaymentProcessing.Domain.csproj" />
   </ItemGroup>
@@ -38,4 +38,10 @@
     <ProjectReference Include="..\..\src\Modules\PaymentProcessing\PayLink.Modules.PaymentProcessing.Infrastructure\PayLink.Modules.PaymentProcessing.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Modules\Accounts\PayLink.Modules.Accounts.Domain\PayLink.Modules.Accounts.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Accounts\PayLink.Modules.Accounts.Infrastructure\PayLink.Modules.Accounts.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\BillerCatalog\PayLink.Modules.BillerCatalog.Domain\PayLink.Modules.BillerCatalog.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\BillerCatalog\PayLink.Modules.BillerCatalog.Infrastructure\PayLink.Modules.BillerCatalog.Infrastructure.csproj" />
+  </ItemGroup>
 </Project>
