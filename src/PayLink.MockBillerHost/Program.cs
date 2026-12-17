@@ -16,7 +16,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok", biller = mode }));
 
 if (mode is "electroco" or "all")
 {
-    MapElectroCoV1Routes(app);
+    MapElectroCoV2Routes(app, app.Configuration);
 }
 
 if (mode is "aquaco" or "all")
@@ -31,32 +31,150 @@ if (mode is "topupnet" or "all")
 
 app.Run();
 
-static void MapElectroCoV1Routes(IEndpointRouteBuilder app)
+static void MapElectroCoV2Routes(IEndpointRouteBuilder app, IConfiguration configuration)
 {
-    app.MapPost("/api/v1/bills/inquiry", async (ElectroCoInquiryRequest request, CancellationToken ct) =>
+    var signingSecret = configuration["ELECTROCO_SIGNING_SECRET"] ?? "dev-electroco-v2-secret";
+    var payments = new ConcurrentDictionary<string, ElectroCoV2PaymentRecord>(StringComparer.Ordinal);
+    var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+
+    app.MapPost("/api/v2/bills/inquiry", async (HttpRequest httpRequest, CancellationToken ct) =>
     {
-        var outcome = await EvaluateElectroCoOutcomeAsync(request.MeterNumber, amount: null, ct);
+        var (isValid, bodyBytes) = await VerifyElectroCoPostSignatureAsync(httpRequest, signingSecret, ct);
+        if (!isValid)
+        {
+            return UnauthorizedElectroCoSignature();
+        }
+
+        var request = TryDeserialize<ElectroCoV2InquiryRequest>(bodyBytes, jsonOptions);
+        if (request is null)
+        {
+            return Results.BadRequest(new { status = "Refused", errorCode = "INVALID_JSON", reason = "Malformed JSON request." });
+        }
+
+        var outcome = await EvaluateElectroCoOutcomeAsync(request.AccountNumber, amount: null, ct);
         if (outcome is not null) return outcome;
 
         return Results.Ok(new
         {
             status = "Success",
-            billAmount = 350.00m,
-            meterNumber = request.MeterNumber
+            amountPiasters = 35000L,
+            accountNumber = request.AccountNumber
         });
     });
 
-    app.MapPost("/api/v1/payments", async (ElectroCoPaymentRequest request, CancellationToken ct) =>
+    app.MapPost("/api/v2/payments", async (HttpRequest httpRequest, CancellationToken ct) =>
     {
-        var outcome = await EvaluateElectroCoOutcomeAsync(request.MeterNumber, request.Amount, ct);
+        var (isValid, bodyBytes) = await VerifyElectroCoPostSignatureAsync(httpRequest, signingSecret, ct);
+        if (!isValid)
+        {
+            return UnauthorizedElectroCoSignature();
+        }
+
+        var request = TryDeserialize<ElectroCoV2PaymentRequest>(bodyBytes, jsonOptions);
+        if (request is null)
+        {
+            return Results.BadRequest(new { status = "Refused", errorCode = "INVALID_JSON", reason = "Malformed JSON request." });
+        }
+
+        var outcome = await EvaluateElectroCoOutcomeAsync(
+            request.AccountNumber,
+            request.AmountPiasters / 100m,
+            ct);
         if (outcome is not null) return outcome;
+
+        var key = string.IsNullOrWhiteSpace(request.ClientTxRef) ? Guid.NewGuid().ToString("N") : request.ClientTxRef;
+        var record = payments.GetOrAdd(
+            key,
+            _ => new ElectroCoV2PaymentRecord($"ELC-{Guid.NewGuid():N}"[..16], "Success", null, null));
 
         return Results.Ok(new
         {
-            status = "Success",
-            transactionId = $"ELC-{Guid.NewGuid():N}"[..16]
+            status = record.Status,
+            transactionId = record.TransactionId
         });
     });
+
+    app.MapGet("/api/v2/payments/{clientTxRef}", (HttpRequest httpRequest, string clientTxRef) =>
+    {
+        var pathBytes = Encoding.UTF8.GetBytes(httpRequest.Path.ToUriComponent());
+        if (!VerifyElectroCoSignature(httpRequest, signingSecret, pathBytes))
+        {
+            return UnauthorizedElectroCoSignature();
+        }
+
+        if (!payments.TryGetValue(clientTxRef, out var record))
+        {
+            return Results.NotFound(new
+            {
+                status = "Refused",
+                errorCode = "NOT_FOUND",
+                reason = "ElectroCo payment reference was not found."
+            });
+        }
+
+        return Results.Ok(new
+        {
+            status = record.Status,
+            transactionId = record.TransactionId,
+            errorCode = record.ErrorCode,
+            reason = record.Reason
+        });
+    });
+}
+
+static async Task<(bool IsValid, byte[] BodyBytes)> VerifyElectroCoPostSignatureAsync(
+    HttpRequest httpRequest,
+    string signingSecret,
+    CancellationToken ct)
+{
+    using var ms = new MemoryStream();
+    await httpRequest.Body.CopyToAsync(ms, ct);
+    var bodyBytes = ms.ToArray();
+    return (VerifyElectroCoSignature(httpRequest, signingSecret, bodyBytes), bodyBytes);
+}
+
+static bool VerifyElectroCoSignature(HttpRequest httpRequest, string signingSecret, ReadOnlySpan<byte> signedBytes)
+{
+    var header = httpRequest.Headers["X-ElectroCo-Signature"].FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(header))
+    {
+        return false;
+    }
+
+    byte[] providedBytes;
+    try
+    {
+        providedBytes = Convert.FromHexString(header.Trim());
+    }
+    catch (FormatException)
+    {
+        return false;
+    }
+
+    var expectedBytes = HMACSHA256.HashData(Encoding.UTF8.GetBytes(signingSecret), signedBytes);
+    return CryptographicOperations.FixedTimeEquals(expectedBytes, providedBytes);
+}
+
+static IResult UnauthorizedElectroCoSignature() =>
+    Results.Json(
+        new
+        {
+            status = "Refused",
+            errorCode = "INVALID_SIGNATURE",
+            reason = "Missing or invalid X-ElectroCo-Signature header."
+        },
+        statusCode: StatusCodes.Status401Unauthorized);
+
+static T? TryDeserialize<T>(byte[] bodyBytes, JsonSerializerOptions jsonOptions)
+{
+    try
+    {
+        return JsonSerializer.Deserialize<T>(bodyBytes, jsonOptions);
+    }
+    catch (JsonException)
+    {
+        return default;
+    }
 }
 
 static async Task<IResult?> EvaluateElectroCoOutcomeAsync(string? meterNumber, decimal? amount, CancellationToken ct)
@@ -358,8 +476,9 @@ static void MapTopUpNetRoutes(IEndpointRouteBuilder app, IConfiguration configur
     });
 }
 
-internal sealed record ElectroCoInquiryRequest(string? MeterNumber);
-internal sealed record ElectroCoPaymentRequest(string? PaymentReference, string? MeterNumber, decimal Amount);
+internal sealed record ElectroCoV2InquiryRequest(string? AccountNumber);
+internal sealed record ElectroCoV2PaymentRequest(string? ClientTxRef, string? AccountNumber, long AmountPiasters);
+internal sealed record ElectroCoV2PaymentRecord(string TransactionId, string Status, string? ErrorCode, string? Reason);
 internal sealed record TopUpNetInquiryRequest(string? MobileNumber);
 internal sealed record TopUpNetPaymentRequest(string? PaymentReference, string? MobileNumber, decimal Amount);
 internal sealed record TopUpNetPaymentRecord(string TransactionId, string Status, string? ErrorCode, string? Reason);

@@ -33,6 +33,7 @@ services:
       dockerfile: src/PayLink.MockBillerHost/Dockerfile
     environment:
       BILLER_MODE: electroco
+      ELECTROCO_SIGNING_SECRET: "dev-electroco-v2-secret"
     ports:
       - "5101:8080"
 
@@ -65,6 +66,7 @@ services:
       ConnectionStrings__PayLink: Server=sqlserver,1433;Database=PayLink;User Id=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env};Encrypt=True;TrustServerCertificate=True
       BillerIntegration__UseLiveAdapters: "true"
       BillerIntegration__ElectroCo__BaseUrl: "http://mock-electroco:8080"
+      BillerIntegration__ElectroCo__SigningSecret: "dev-electroco-v2-secret"
       BillerIntegration__AquaCo__BaseUrl: "http://mock-aquaco:8080"
       BillerIntegration__TopUpNet__BaseUrl: "http://mock-topupnet:8080"
       BillerIntegration__TopUpNet__CallbackSecret: "dev-topupnet-callback-secret"

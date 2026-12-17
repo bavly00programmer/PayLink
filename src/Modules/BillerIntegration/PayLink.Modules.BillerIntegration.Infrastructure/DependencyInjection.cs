@@ -40,14 +40,14 @@ public static class DependencyInjection
         if (configuration.GetValue<bool>("BillerIntegration:UseLiveAdapters"))
         {
             services.Configure<ElectroCoOptions>(configuration.GetSection(ElectroCoOptions.SectionName));
-            services.AddHttpClient<ElectroCoV1Adapter>((sp, client) =>
+            services.AddHttpClient<ElectroCoV2Adapter>((sp, client) =>
             {
                 var opts = sp.GetRequiredService<IOptions<ElectroCoOptions>>().Value;
                 client.BaseAddress = new Uri(opts.BaseUrl);
             });
 
-            services.AddTransient<IBillerAdapter>(sp => sp.GetRequiredService<ElectroCoV1Adapter>());
-            services.AddTransient<IBillerPaymentStatusReader>(sp => sp.GetRequiredService<ElectroCoV1Adapter>());
+            services.AddTransient<IBillerAdapter>(sp => sp.GetRequiredService<ElectroCoV2Adapter>());
+            services.AddTransient<IBillerPaymentStatusReader>(sp => sp.GetRequiredService<ElectroCoV2Adapter>());
 
             services.Configure<AquaCoOptions>(configuration.GetSection(AquaCoOptions.SectionName));
             services.AddHttpClient<AquaCoAdapter>((sp, client) =>

@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PayLink.Api.Endpoints;
 using PayLink.Modules.BillerCatalog.Application.Catalog;
+using PayLink.Modules.BillerIntegration.Infrastructure.Adapters.ElectroCo;
 
 namespace PayLink.Tests.Api;
 
@@ -88,10 +89,11 @@ public sealed class BillInquiryEndpointTests : IClassFixture<LiveElectroCoApiFac
         var (electroServiceId, _) = await _factory.EnsureSeededAsync();
         _factory.Handler = (request, _) =>
         {
-            Assert.Equal("/api/v1/bills/inquiry", request.RequestUri?.AbsolutePath);
+            Assert.Equal("/api/v2/bills/inquiry", request.RequestUri?.AbsolutePath);
+            Assert.True(request.Headers.Contains(ElectroCoV2Adapter.SignatureHeaderName));
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = JsonContent.Create(new { status = "Success", billAmount = 350.00m, transactionId = "ELC-INQ-1" })
+                Content = JsonContent.Create(new { status = "Success", amountPiasters = 35000L, transactionId = "ELC-INQ-1" })
             });
         };
 
@@ -131,11 +133,11 @@ public sealed class BillInquiryEndpointTests : IClassFixture<LiveElectroCoApiFac
 
         _factory.Handler = (request, _) =>
         {
-            if (request.RequestUri?.AbsolutePath == "/api/v1/bills/inquiry")
+            if (request.RequestUri?.AbsolutePath == "/api/v2/bills/inquiry")
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = JsonContent.Create(new { status = "Success", billAmount = 350.00m })
+                    Content = JsonContent.Create(new { status = "Success", amountPiasters = 35000L })
                 });
             }
 

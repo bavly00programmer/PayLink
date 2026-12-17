@@ -45,7 +45,7 @@ public sealed class LiveElectroCoApiFactory : WebApplicationFactory<Program>
             ReplaceDbContext<BillerCatalogDbContext>(services, _catalogConnection);
             ReplaceDbContext<BillerIntegrationDbContext>(services, _billerIntegrationConnection);
 
-            services.AddHttpClient<ElectroCoV1Adapter>()
+            services.AddHttpClient<ElectroCoV2Adapter>()
                 .ConfigurePrimaryHttpMessageHandler(() => new DelegatingStubHandler(this));
         });
     }
@@ -124,13 +124,23 @@ public sealed class ElectroCoLivePaymentEndpointTests : IClassFixture<LiveElectr
     }
 
     [Fact]
-    public async Task Post_Payments_Completes_Via_Live_ElectroCo_V1_Adapter()
+    public async Task Post_Payments_Completes_Via_Live_ElectroCo_V2_Adapter()
     {
         var (electroId, _) = await _factory.EnsureSeededAsync();
-        _factory.Handler = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        string? capturedPath = null;
+        string? capturedBody = null;
+        bool hasSignature = false;
+
+        _factory.Handler = async (request, ct) =>
         {
-            Content = JsonContent.Create(new { status = "Success", transactionId = "ELC-OK-1" })
-        });
+            capturedPath = request.RequestUri?.AbsolutePath;
+            capturedBody = await request.Content!.ReadAsStringAsync(ct);
+            hasSignature = request.Headers.Contains(ElectroCoV2Adapter.SignatureHeaderName);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new { status = "Success", transactionId = "ELC-OK-1" })
+            };
+        };
 
         using var client = _factory.CreateClient();
         using var response = await PostPaymentAsync(
@@ -140,6 +150,11 @@ public sealed class ElectroCoLivePaymentEndpointTests : IClassFixture<LiveElectr
             new Dictionary<string, string> { ["MeterNumber"] = "MTR-1001" });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("/api/v2/payments", capturedPath);
+        Assert.True(hasSignature);
+        Assert.Contains("\"amountPiasters\":12000", capturedBody);
+        Assert.Contains("\"accountNumber\":\"MTR-1001\"", capturedBody);
+        Assert.Contains("\"clientTxRef\":", capturedBody);
         var body = await response.Content.ReadFromJsonAsync<PaymentResponse>();
         Assert.NotNull(body);
         Assert.Equal("Completed", body.Status);

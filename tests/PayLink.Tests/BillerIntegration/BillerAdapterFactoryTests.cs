@@ -61,9 +61,10 @@ public sealed class BillerAdapterFactoryTests
         using var scope = provider.CreateScope();
         var factory = scope.ServiceProvider.GetRequiredService<IBillerAdapterFactory>();
 
-        Assert.IsType<ElectroCoV1Adapter>(factory.Resolve("ELECTROCO"));
+        Assert.IsType<ElectroCoV2Adapter>(factory.Resolve("ELECTROCO"));
         Assert.IsType<AquaCoAdapter>(factory.Resolve("AQUACO"));
         Assert.IsType<TopUpNetAdapter>(factory.Resolve("TOPUPNET"));
+        Assert.Contains(scope.ServiceProvider.GetServices<IBillerPaymentStatusReader>(), r => r is ElectroCoV2Adapter);
         Assert.Contains(scope.ServiceProvider.GetServices<IBillerPaymentStatusReader>(), r => r is TopUpNetAdapter);
     }
 }
