@@ -90,7 +90,7 @@ public sealed class TopUpNetAdapter(HttpClient httpClient, IOptions<TopUpNetOpti
         var path = $"/api/v1/topups/{Uri.EscapeDataString(paymentReference)}";
         return SendAsync(
             ct => httpClient.GetAsync(path, ct),
-            MapPaymentResponse,
+            MapStatusQueryResponse,
             timeoutResult: new BillerResult(
                 BillerOutcome.Timeout,
                 ErrorCode: "TIMEOUT",
@@ -143,6 +143,39 @@ public sealed class TopUpNetAdapter(HttpClient httpClient, IOptions<TopUpNetOpti
             return new BillerResult(
                 BillerOutcome.Success,
                 BillerTransactionId: payload?.TransactionId);
+        }
+
+        return new BillerResult(
+            BillerOutcome.Refused,
+            ErrorCode: payload?.ErrorCode ?? (statusCode is >= 200 and < 300 ? "INVALID_RESPONSE" : $"HTTP_{statusCode}"),
+            Reason: payload?.Reason ?? "TopUpNet payment was refused.");
+    }
+
+    private static BillerResult MapStatusQueryResponse(int statusCode, TopUpNetResponsePayload? payload)
+    {
+        if (statusCode == (int)HttpStatusCode.Accepted ||
+            (statusCode is >= 200 and < 300 && string.Equals(payload?.Status, "Accepted", StringComparison.OrdinalIgnoreCase)))
+        {
+            return new BillerResult(
+                BillerOutcome.Accepted,
+                BillerTransactionId: payload?.TransactionId);
+        }
+
+        if (IsSuccessStatus(statusCode, payload))
+        {
+            return new BillerResult(
+                BillerOutcome.Success,
+                BillerTransactionId: payload?.TransactionId);
+        }
+
+        if (statusCode >= 500 ||
+            string.Equals(payload?.Status, "Pending", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(payload?.Status, "Unknown", StringComparison.OrdinalIgnoreCase))
+        {
+            return new BillerResult(
+                BillerOutcome.Timeout,
+                ErrorCode: payload?.ErrorCode ?? $"HTTP_{statusCode}",
+                Reason: payload?.Reason ?? "TopUpNet payment status is still pending.");
         }
 
         return new BillerResult(

@@ -202,4 +202,30 @@ public sealed class TopUpNetAdapterTests
             Assert.Equal("TOP-TX-200", result.BillerTransactionId);
         }
     }
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, null)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, null)]
+    [InlineData(HttpStatusCode.OK, "Pending")]
+    [InlineData(HttpStatusCode.OK, "Unknown")]
+    public async Task QueryStatusAsync_Maps_Transient_5xx_And_Pending_To_Timeout(
+        HttpStatusCode httpStatus,
+        string? status)
+    {
+        var handler = new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(new HttpResponseMessage(httpStatus)
+            {
+                Content = JsonContent.Create(new
+                {
+                    status,
+                    errorCode = httpStatus >= HttpStatusCode.InternalServerError ? "GATEWAY_ERROR" : null,
+                    reason = "TopUpNet is temporarily unavailable."
+                })
+            }));
+        IBillerPaymentStatusReader adapter = CreateAdapter(handler);
+
+        var result = await adapter.QueryStatusAsync("PAY-TOP-500");
+
+        Assert.Equal(BillerOutcome.Timeout, result.Outcome);
+    }
 }
