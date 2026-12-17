@@ -17,7 +17,6 @@ builder.Services.AddHealthChecks().AddDbContextCheck<AccountsDbContext>("sqlserv
 
 var app = builder.Build();
 app.UseExceptionHandler();
-app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
