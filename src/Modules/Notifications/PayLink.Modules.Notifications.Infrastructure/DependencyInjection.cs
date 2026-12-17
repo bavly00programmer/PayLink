@@ -22,10 +22,14 @@ public static class DependencyInjection
                 sql.MigrationsHistoryTable("__EFMigrationsHistory", "notifications");
             }));
 
+        services.Configure<NotificationFailureOptions>(configuration.GetSection(NotificationFailureOptions.SectionName));
+        services.Configure<NotificationRetryOptions>(configuration.GetSection(NotificationRetryOptions.SectionName));
+
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<ICustomerContactProvider, SimulatedCustomerContactProvider>();
         services.AddScoped<NotificationEventService>();
         services.AddScoped<NotificationDispatcher>();
+        services.AddScoped<NotificationRetryProcessor>();
 
         services.AddTransient<INotificationChannelSender, SimulatedSmsSender>();
         services.AddTransient<INotificationChannelSender, SimulatedEmailSender>();
@@ -36,6 +40,7 @@ public static class DependencyInjection
         if (configuration.GetValue<bool>("Workers:Enabled"))
         {
             services.AddHostedService<PaymentNotificationObserver>();
+            services.AddHostedService<NotificationRetryWorker>();
         }
 
         return services;

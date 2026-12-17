@@ -32,16 +32,88 @@ public sealed class NotificationDispatcher(
         }
 
         var now = timeProvider.GetUtcNow();
-        var sender = _senders.FirstOrDefault(s => s.Channel == notification.Channel);
-
-        if (sender is null)
+        var error = await TrySendAsync(notification, cancellationToken);
+        if (error is null)
         {
-            notification.MarkPendingRetry(
-                now,
-                now,
-                $"No notification sender registered for channel '{notification.Channel}'.");
+            notification.MarkSent(now);
+        }
+        else
+        {
+            logger?.LogWarning(
+                error,
+                "Initial dispatch failed for {Channel} notification {NotificationId} (payment {PaymentReference}); marked PendingRetry.",
+                notification.Channel,
+                notification.Id,
+                notification.PaymentReference);
+
+            // Issue 09 semantics: initial failure keeps RetryCount at 0 and is
+            // due immediately; the issue-10 retry loop owns backoff and counting.
+            notification.MarkPendingRetry(now, now, error.Message);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Executes one retry attempt for a <see cref="NotificationStatus.PendingRetry"/>
+    /// notification, enforcing 1 + 3 retry semantics via <see cref="Notification.RecordRetryFailure"/>.
+    /// </summary>
+    public async Task DispatchRetryAsync(
+        Guid notificationId,
+        IReadOnlyList<TimeSpan> retryDelays,
+        CancellationToken cancellationToken = default)
+    {
+        var notification = await db.Notifications
+            .FirstOrDefaultAsync(n => n.Id == notificationId, cancellationToken);
+
+        if (notification is null || notification.Status != NotificationStatus.PendingRetry)
+        {
+            return;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var error = await TrySendAsync(notification, cancellationToken);
+        if (error is null)
+        {
+            notification.MarkSent(now);
             await db.SaveChangesAsync(cancellationToken);
             return;
+        }
+
+        notification.RecordRetryFailure(now, retryDelays, error.Message);
+
+        if (notification.Status == NotificationStatus.Undelivered)
+        {
+            logger?.LogError(
+                error,
+                "Notification {NotificationId} ({Channel}, payment {PaymentReference}) marked Undelivered after {RetryCount} retries.",
+                notification.Id,
+                notification.Channel,
+                notification.PaymentReference,
+                notification.RetryCount);
+        }
+        else
+        {
+            logger?.LogWarning(
+                error,
+                "Retry {RetryCount} failed for {Channel} notification {NotificationId} (payment {PaymentReference}); next retry at {NextRetryAt}.",
+                notification.RetryCount,
+                notification.Channel,
+                notification.Id,
+                notification.PaymentReference,
+                notification.NextRetryAt);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task<Exception?> TrySendAsync(Notification notification, CancellationToken cancellationToken)
+    {
+        var sender = _senders.FirstOrDefault(s => s.Channel == notification.Channel);
+        if (sender is null)
+        {
+            return new InvalidOperationException(
+                $"No notification sender registered for channel '{notification.Channel}'.");
         }
 
         try
@@ -54,8 +126,7 @@ public sealed class NotificationDispatcher(
                     notification.Message,
                     notification.PaymentReference),
                 cancellationToken);
-
-            notification.MarkSent(now);
+            return null;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -63,18 +134,7 @@ public sealed class NotificationDispatcher(
         }
         catch (Exception ex)
         {
-            logger?.LogWarning(
-                ex,
-                "Initial dispatch failed for {Channel} notification {NotificationId} (payment {PaymentReference}); marked PendingRetry.",
-                notification.Channel,
-                notification.Id,
-                notification.PaymentReference);
-
-            // Issue 09 semantics: initial failure keeps RetryCount at 0 and is
-            // due immediately; the issue-10 worker owns backoff and counting.
-            notification.MarkPendingRetry(now, now, ex.Message);
+            return ex;
         }
-
-        await db.SaveChangesAsync(cancellationToken);
     }
 }

@@ -97,6 +97,44 @@ public sealed class Notification
         Status = NotificationStatus.PendingRetry;
         NextRetryAt = nextRetryAt?.ToUniversalTime();
         UpdatedAt = attemptedAt.ToUniversalTime();
-        LastError = error is { Length: > 1024 } ? error[..1024] : error;
+        LastError = TruncateError(error);
     }
+
+    public const int MaxRetryAttempts = 3;
+
+    /// <summary>
+    /// Records a failed retry attempt on a <see cref="NotificationStatus.PendingRetry"/>
+    /// notification. Enforces 1 initial attempt + up to <paramref name="maxRetries"/> retries:
+    /// exhausting retries transitions the notification to <see cref="NotificationStatus.Undelivered"/>.
+    /// </summary>
+    public void RecordRetryFailure(
+        DateTimeOffset attemptedAt,
+        IReadOnlyList<TimeSpan> retryDelays,
+        string? error,
+        int maxRetries = MaxRetryAttempts)
+    {
+        if (Status != NotificationStatus.PendingRetry)
+            return;
+
+        RetryCount++;
+        UpdatedAt = attemptedAt.ToUniversalTime();
+        LastError = TruncateError(error);
+
+        if (RetryCount >= maxRetries)
+        {
+            Status = NotificationStatus.Undelivered;
+            NextRetryAt = null;
+            return;
+        }
+
+        var delay = retryDelays.Count > 0
+            ? retryDelays[Math.Min(RetryCount - 1, retryDelays.Count - 1)]
+            : TimeSpan.Zero;
+
+        Status = NotificationStatus.PendingRetry;
+        NextRetryAt = attemptedAt.ToUniversalTime().Add(delay > TimeSpan.Zero ? delay : TimeSpan.Zero);
+    }
+
+    private static string? TruncateError(string? error) =>
+        error is { Length: > 1024 } ? error[..1024] : error;
 }
