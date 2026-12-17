@@ -29,6 +29,7 @@ app.MapPayLinkHealth();
 app.MapPayLinkBillerCatalog();
 app.MapPayLinkBillInquiries();
 app.MapPayLinkPayments();
+app.MapPayLinkCallbacks();
 app.Run();
 
 public partial class Program { }

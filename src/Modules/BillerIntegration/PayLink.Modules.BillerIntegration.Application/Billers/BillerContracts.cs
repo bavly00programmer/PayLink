@@ -42,6 +42,13 @@ public interface IBillerAdapter
     Task<BillerResult> PayAsync(BillerPayRequest request, CancellationToken cancellationToken = default);
 }
 
+public interface IBillerPaymentStatusReader
+{
+    string BillerCode { get; }
+
+    Task<BillerResult> QueryStatusAsync(string paymentReference, CancellationToken cancellationToken = default);
+}
+
 public interface IBillerAdapterFactory
 {
     IBillerAdapter Resolve(string billerCode);

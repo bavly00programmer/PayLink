@@ -5,6 +5,7 @@ using PayLink.Modules.BillerIntegration.Infrastructure;
 using PayLink.Modules.BillerIntegration.Infrastructure.Adapters;
 using PayLink.Modules.BillerIntegration.Infrastructure.Adapters.AquaCo;
 using PayLink.Modules.BillerIntegration.Infrastructure.Adapters.ElectroCo;
+using PayLink.Modules.BillerIntegration.Infrastructure.Adapters.TopUpNet;
 
 namespace PayLink.Tests.BillerIntegration;
 
@@ -62,5 +63,7 @@ public sealed class BillerAdapterFactoryTests
 
         Assert.IsType<ElectroCoV1Adapter>(factory.Resolve("ELECTROCO"));
         Assert.IsType<AquaCoAdapter>(factory.Resolve("AQUACO"));
+        Assert.IsType<TopUpNetAdapter>(factory.Resolve("TOPUPNET"));
+        Assert.Contains(scope.ServiceProvider.GetServices<IBillerPaymentStatusReader>(), r => r is TopUpNetAdapter);
     }
 }

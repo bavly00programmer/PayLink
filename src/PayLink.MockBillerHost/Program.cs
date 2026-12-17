@@ -1,9 +1,13 @@
+using System.Collections.Concurrent;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddHttpClient("topupnet-callback");
 var app = builder.Build();
 
 var mode = (app.Configuration["BILLER_MODE"] ?? "all").Trim().ToLowerInvariant();
@@ -18,6 +22,11 @@ if (mode is "electroco" or "all")
 if (mode is "aquaco" or "all")
 {
     MapAquaCoRoutes(app, app.Configuration);
+}
+
+if (mode is "topupnet" or "all")
+{
+    MapTopUpNetRoutes(app, app.Configuration);
 }
 
 app.Run();
@@ -205,8 +214,155 @@ static bool ContainsAny(string? value, params string[] tokens) =>
     !string.IsNullOrWhiteSpace(value) &&
     tokens.Any(t => value.Contains(t, StringComparison.OrdinalIgnoreCase));
 
+static void MapTopUpNetRoutes(IEndpointRouteBuilder app, IConfiguration configuration)
+{
+    var topUps = new ConcurrentDictionary<string, TopUpNetPaymentRecord>(StringComparer.OrdinalIgnoreCase);
+
+    app.MapPost("/api/v1/topups/inquiry", async (TopUpNetInquiryRequest request, CancellationToken ct) =>
+    {
+        if (ContainsAny(request.MobileNumber, "SLOW", "TIMEOUT"))
+        {
+            await Task.Delay(TimeSpan.FromSeconds(12), ct);
+        }
+
+        if (string.IsNullOrWhiteSpace(request.MobileNumber) ||
+            ContainsAny(request.MobileNumber, "INVALID", "BAD", "REFUSE"))
+        {
+            return Results.UnprocessableEntity(new
+            {
+                status = "Refused",
+                errorCode = "BILLER_REFUSED",
+                reason = "TopUpNet refused the inquiry."
+            });
+        }
+
+        return Results.Ok(new
+        {
+            status = "Success",
+            billAmount = 50.00m,
+            transactionId = $"TOP-INQ-{Guid.NewGuid():N}"[..16]
+        });
+    });
+
+    app.MapPost("/api/v1/topups", async (
+        TopUpNetPaymentRequest request,
+        IHttpClientFactory httpClientFactory,
+        ILoggerFactory loggerFactory,
+        CancellationToken ct) =>
+    {
+        if (ContainsAny(request.MobileNumber, "SLOW", "TIMEOUT") || request.Amount == 99m)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(12), ct);
+        }
+
+        if (string.IsNullOrWhiteSpace(request.PaymentReference) ||
+            string.IsNullOrWhiteSpace(request.MobileNumber) ||
+            ContainsAny(request.MobileNumber, "INVALID", "BAD", "REFUSE") ||
+            request.Amount <= 0 ||
+            request.Amount == 13m)
+        {
+            return Results.UnprocessableEntity(new
+            {
+                status = "Refused",
+                errorCode = "BILLER_REFUSED",
+                reason = "TopUpNet refused the top-up request."
+            });
+        }
+
+        var transactionId = $"TOP-{Guid.NewGuid():N}"[..16];
+        var record = topUps.GetOrAdd(
+            request.PaymentReference,
+            _ => new TopUpNetPaymentRecord(transactionId, "Accepted", null, null));
+
+        var callbackUrl = configuration["TOPUPNET_CALLBACK_URL"];
+        var callbackSecret = configuration["TOPUPNET_CALLBACK_SECRET"] ?? string.Empty;
+        var delayMs = int.TryParse(configuration["TOPUPNET_CALLBACK_DELAY_MS"], out var parsed)
+            ? Math.Max(0, parsed)
+            : 1500;
+        var shouldFailCallback = ContainsAny(request.MobileNumber, "FAIL_CALLBACK");
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (delayMs > 0)
+                {
+                    await Task.Delay(delayMs);
+                }
+
+                var finalStatus = shouldFailCallback ? "Refused" : "Success";
+                var errorCode = shouldFailCallback ? "CARRIER_REJECTED" : null;
+                var reason = shouldFailCallback ? "Mobile carrier rejected the top-up." : null;
+                topUps[request.PaymentReference] = new TopUpNetPaymentRecord(record.TransactionId, finalStatus, errorCode, reason);
+
+                if (string.IsNullOrWhiteSpace(callbackUrl))
+                {
+                    return;
+                }
+
+                var payload = JsonSerializer.Serialize(new
+                {
+                    externalEventId = $"evt-{Guid.NewGuid():N}",
+                    paymentReference = request.PaymentReference,
+                    status = finalStatus,
+                    transactionId = record.TransactionId,
+                    errorCode,
+                    reason
+                });
+                var bodyBytes = Encoding.UTF8.GetBytes(payload);
+                var signature = Convert.ToHexStringLower(
+                    HMACSHA256.HashData(Encoding.UTF8.GetBytes(callbackSecret), bodyBytes));
+
+                using var client = httpClientFactory.CreateClient("topupnet-callback");
+                using var message = new HttpRequestMessage(HttpMethod.Post, callbackUrl)
+                {
+                    Content = new ByteArrayContent(bodyBytes)
+                };
+                message.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+                message.Headers.TryAddWithoutValidation("X-Biller-Signature", signature);
+
+                await client.SendAsync(message);
+            }
+            catch (Exception ex)
+            {
+                loggerFactory.CreateLogger("TopUpNetMock").LogWarning(ex, "Failed to dispatch TopUpNet mock callback for {PaymentReference}.", request.PaymentReference);
+            }
+        });
+
+        return Results.Accepted(value: new
+        {
+            status = "Accepted",
+            transactionId = record.TransactionId
+        });
+    });
+
+    app.MapGet("/api/v1/topups/{paymentReference}", (string paymentReference) =>
+    {
+        if (!topUps.TryGetValue(paymentReference, out var record))
+        {
+            return Results.NotFound(new
+            {
+                status = "Refused",
+                errorCode = "NOT_FOUND",
+                reason = "Top-up payment reference was not found."
+            });
+        }
+
+        return Results.Ok(new
+        {
+            status = record.Status,
+            transactionId = record.TransactionId,
+            errorCode = record.ErrorCode,
+            reason = record.Reason
+        });
+    });
+}
+
 internal sealed record ElectroCoInquiryRequest(string? MeterNumber);
 internal sealed record ElectroCoPaymentRequest(string? PaymentReference, string? MeterNumber, decimal Amount);
+internal sealed record TopUpNetInquiryRequest(string? MobileNumber);
+internal sealed record TopUpNetPaymentRequest(string? PaymentReference, string? MobileNumber, decimal Amount);
+internal sealed record TopUpNetPaymentRecord(string TransactionId, string Status, string? ErrorCode, string? Reason);
 
 namespace PayLink.MockBillerHost
 {
