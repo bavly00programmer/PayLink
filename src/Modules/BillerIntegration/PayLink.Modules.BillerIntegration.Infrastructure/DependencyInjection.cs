@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using PayLink.Modules.BillerIntegration.Application.Billers;
 using PayLink.Modules.BillerIntegration.Infrastructure.Adapters;
+using PayLink.Modules.BillerIntegration.Infrastructure.Adapters.AquaCo;
 using PayLink.Modules.BillerIntegration.Infrastructure.Adapters.ElectroCo;
 using PayLink.Modules.BillerIntegration.Infrastructure.Persistence;
 
@@ -26,6 +27,15 @@ public static class DependencyInjection
             });
 
             services.AddTransient<IBillerAdapter>(sp => sp.GetRequiredService<ElectroCoV1Adapter>());
+
+            services.Configure<AquaCoOptions>(configuration.GetSection(AquaCoOptions.SectionName));
+            services.AddHttpClient<AquaCoAdapter>((sp, client) =>
+            {
+                var opts = sp.GetRequiredService<IOptions<AquaCoOptions>>().Value;
+                client.BaseAddress = new Uri(opts.BaseUrl);
+            });
+
+            services.AddTransient<IBillerAdapter>(sp => sp.GetRequiredService<AquaCoAdapter>());
             services.AddScoped<IBillerAdapterFactory, BillerAdapterFactory>();
         }
 

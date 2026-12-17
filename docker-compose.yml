@@ -63,6 +63,7 @@ services:
       ConnectionStrings__PayLink: Server=sqlserver,1433;Database=PayLink;User Id=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env};Encrypt=True;TrustServerCertificate=True
       BillerIntegration__UseLiveAdapters: "true"
       BillerIntegration__ElectroCo__BaseUrl: "http://mock-electroco:8080"
+      BillerIntegration__AquaCo__BaseUrl: "http://mock-aquaco:8080"
       Database__MigrateOnStartup: "true"
       Workers__Enabled: "true"
     depends_on:
