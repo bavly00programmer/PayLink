@@ -27,6 +27,36 @@ services:
         condition: service_healthy
     restart: "no"
 
+  mock-electroco:
+    build:
+      context: .
+      dockerfile: src/PayLink.MockBillerHost/Dockerfile
+    environment:
+      BILLER_MODE: electroco
+      ELECTROCO_SIGNING_SECRET: "dev-electroco-v2-secret"
+    ports:
+      - "5101:8080"
+
+  mock-aquaco:
+    build:
+      context: .
+      dockerfile: src/PayLink.MockBillerHost/Dockerfile
+    environment:
+      BILLER_MODE: aquaco
+    ports:
+      - "5102:8080"
+
+  mock-topupnet:
+    build:
+      context: .
+      dockerfile: src/PayLink.MockBillerHost/Dockerfile
+    environment:
+      BILLER_MODE: topupnet
+      TOPUPNET_CALLBACK_URL: "http://api:8080/callbacks/topupnet"
+      TOPUPNET_CALLBACK_SECRET: "dev-topupnet-callback-secret"
+    ports:
+      - "5103:8080"
+
   api:
     build: .
     ports:
@@ -34,9 +64,23 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__PayLink: Server=sqlserver,1433;Database=PayLink;User Id=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env};Encrypt=True;TrustServerCertificate=True
+      BillerIntegration__UseLiveAdapters: "true"
+      BillerIntegration__ElectroCo__BaseUrl: "http://mock-electroco:8080"
+      BillerIntegration__ElectroCo__SigningSecret: "dev-electroco-v2-secret"
+      BillerIntegration__AquaCo__BaseUrl: "http://mock-aquaco:8080"
+      BillerIntegration__TopUpNet__BaseUrl: "http://mock-topupnet:8080"
+      BillerIntegration__TopUpNet__CallbackSecret: "dev-topupnet-callback-secret"
+      Database__MigrateOnStartup: "true"
+      Workers__Enabled: "true"
     depends_on:
       db-init:
         condition: service_completed_successfully
+      mock-electroco:
+        condition: service_started
+      mock-aquaco:
+        condition: service_started
+      mock-topupnet:
+        condition: service_started
 
 volumes:
   sqlserver-data:

@@ -20,7 +20,7 @@ public sealed class PaymentProcessingDbContext(DbContextOptions<PaymentProcessin
             payment.Property(p => p.IdempotencyKey).HasMaxLength(128).IsRequired();
             payment.Property(p => p.BillAmount).HasPrecision(18, 2);
             payment.Property(p => p.FeeAmount).HasPrecision(18, 2);
-            payment.Property(p => p.Status).HasConversion<string>().HasMaxLength(32);
+            payment.Property(p => p.Status).HasConversion<string>().HasMaxLength(32).IsConcurrencyToken();
 
             // Stored as UTC ticks so date comparisons translate to SQL on every provider.
             payment.Property(p => p.CreatedAt)

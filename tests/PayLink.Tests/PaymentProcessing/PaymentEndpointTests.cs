@@ -5,11 +5,13 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using PayLink.Modules.PaymentProcessing.Application.Payments;
 using PayLink.Modules.PaymentProcessing.Infrastructure;
 using PayLink.Api.Endpoints;
+using PayLink.BuildingBlocks.Contracts;
+using PayLink.Modules.PaymentProcessing.Application.Payments;
 using PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
 
 namespace PayLink.Tests.PaymentProcessing;
@@ -57,10 +59,12 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
 
 public sealed class PaymentEndpointTests : IClassFixture<PaymentApiFactory>
 {
+    private readonly PaymentApiFactory _factory;
     private readonly HttpClient _client;
 
     public PaymentEndpointTests(PaymentApiFactory factory)
     {
+        _factory = factory;
         factory.EnsureDatabase();
         _client = factory.CreateClient();
     }
@@ -130,5 +134,114 @@ public sealed class PaymentEndpointTests : IClassFixture<PaymentApiFactory>
         using var response = await PostAsync(NewId(), 100m, null);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CustomerInput_Is_Forwarded_To_BillerGateway_From_Endpoint()
+    {
+        var biller = new FakeBillerGateway(BillerOutcome.Success);
+        using var factory = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IBillerGateway>();
+                services.AddScoped<IBillerGateway>(_ => biller);
+            }));
+        using var client = factory.CreateClient();
+
+        var request = new HttpRequestMessage(HttpMethod.Post, "/payments")
+        {
+            Content = JsonContent.Create(new InitiatePaymentRequest(
+                NewId(),
+                1,
+                100m,
+                new Dictionary<string, string> { ["meterNumber"] = "MTR-777" }))
+        };
+        request.Headers.Add("Idempotency-Key", NewId());
+
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var forwarded = Assert.Single(biller.Requests);
+        Assert.NotNull(forwarded.CustomerInput);
+        Assert.Equal("MTR-777", forwarded.CustomerInput["meterNumber"]);
+    }
+
+    [Fact]
+    public async Task UseLiveAdapters_False_Uses_StandardFee_Without_Calling_FeeCalculator()
+    {
+        var spyCalculator = new SpyFeeCalculator(9.99m);
+        using var factory = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, config) =>
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["BillerIntegration:UseLiveAdapters"] = "false"
+                }));
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IFeeCalculator>();
+                services.AddSingleton<IFeeCalculator>(spyCalculator);
+            });
+        });
+        using var client = factory.CreateClient();
+
+        var request = new HttpRequestMessage(HttpMethod.Post, "/payments")
+        {
+            Content = JsonContent.Create(new InitiatePaymentRequest(NewId(), 1, 100m))
+        };
+        request.Headers.Add("Idempotency-Key", NewId());
+
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<PaymentResponse>();
+        Assert.NotNull(body);
+        Assert.Equal(2.50m, body.FeeAmount);
+        Assert.Equal(102.50m, body.TotalAmount);
+        Assert.Equal(0, spyCalculator.Calls);
+    }
+
+    [Fact]
+    public async Task UseLiveAdapters_True_Uses_IFeeCalculator_For_ServiceFee()
+    {
+        var spyCalculator = new SpyFeeCalculator(4.00m);
+        using var factory = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, config) =>
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["BillerIntegration:UseLiveAdapters"] = "true"
+                }));
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IFeeCalculator>();
+                services.AddSingleton<IFeeCalculator>(spyCalculator);
+            });
+        });
+        using var client = factory.CreateClient();
+
+        var request = new HttpRequestMessage(HttpMethod.Post, "/payments")
+        {
+            Content = JsonContent.Create(new InitiatePaymentRequest(NewId(), 2, 100m))
+        };
+        request.Headers.Add("Idempotency-Key", NewId());
+
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<PaymentResponse>();
+        Assert.NotNull(body);
+        Assert.Equal(4.00m, body.FeeAmount);
+        Assert.Equal(104.00m, body.TotalAmount);
+        Assert.Equal(1, spyCalculator.Calls);
+    }
+
+    private sealed class SpyFeeCalculator(decimal fee) : IFeeCalculator
+    {
+        public int Calls { get; private set; }
+
+        public ValueTask<decimal> CalculateFeeAsync(int billerServiceId, decimal billAmount, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return ValueTask.FromResult(fee);
+        }
     }
 }

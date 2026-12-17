@@ -1,3 +1,4 @@
+using PayLink.BuildingBlocks.Contracts;
 using PayLink.Modules.PaymentProcessing.Application.Payments;
 using PayLink.Modules.PaymentProcessing.Domain.Payments;
 
@@ -19,6 +20,25 @@ internal sealed class InMemoryPaymentRepository : IPaymentRepository
             return Task.FromResult(_items.FirstOrDefault(p => p.CustomerId == customerId && p.IdempotencyKey == idempotencyKey));
     }
 
+    public Task<Payment?> FindByReferenceForUpdateAsync(string reference, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            var found = _items.FirstOrDefault(p => p.Reference == reference);
+            return Task.FromResult(found is null
+                ? null
+                : Payment.Restore(
+                    found.Reference,
+                    found.CustomerId,
+                    found.IdempotencyKey,
+                    found.BillerServiceId,
+                    found.BillAmount,
+                    found.FeeAmount,
+                    found.Status,
+                    found.History.ToList()));
+        }
+    }
+
     public Task AddAsync(Payment payment, CancellationToken cancellationToken = default)
     {
         lock (_gate)
@@ -33,7 +53,23 @@ internal sealed class InMemoryPaymentRepository : IPaymentRepository
     }
 
     public Task UpdateAsync(Payment payment, CancellationToken cancellationToken = default)
-        => Task.CompletedTask; // the same instance is already stored in memory
+    {
+        lock (_gate)
+        {
+            var idx = _items.FindIndex(p => p.Reference == payment.Reference);
+            if (idx >= 0 && !ReferenceEquals(_items[idx], payment))
+            {
+                var current = _items[idx];
+                var expectedPreviousStatus = payment.History.Count >= 2 ? payment.History[^2].Status : current.Status;
+                if (current.Status != expectedPreviousStatus)
+                    throw new ConcurrentPaymentUpdateException(payment.Reference);
+
+                _items[idx] = payment;
+            }
+        }
+
+        return Task.CompletedTask;
+    }
 }
 
 internal sealed class FakeFraudScreening(bool passes = true) : IFraudScreening
@@ -113,7 +149,10 @@ internal sealed class FakeWalletGateway(bool canHold = true, decimal? balance = 
     }
 }
 
-internal sealed class FakeBillerGateway(BillerOutcome outcome = BillerOutcome.Success, int delayMs = 0) : IBillerGateway
+internal sealed class FakeBillerGateway(
+    BillerOutcome outcome = BillerOutcome.Success,
+    int delayMs = 0,
+    string? failureReason = null) : IBillerGateway
 {
     private readonly object _gate = new();
     private readonly List<BillerPaymentRequest> _requests = new();
@@ -124,6 +163,9 @@ internal sealed class FakeBillerGateway(BillerOutcome outcome = BillerOutcome.Su
     }
 
     public async Task<BillerOutcome> PayAsync(BillerPaymentRequest request, CancellationToken cancellationToken = default)
+        => (await PayWithResultAsync(request, cancellationToken)).Outcome;
+
+    public async Task<BillerPaymentResult> PayWithResultAsync(BillerPaymentRequest request, CancellationToken cancellationToken = default)
     {
         lock (_gate)
             _requests.Add(request);
@@ -131,7 +173,26 @@ internal sealed class FakeBillerGateway(BillerOutcome outcome = BillerOutcome.Su
         if (delayMs > 0)
             await Task.Delay(delayMs, cancellationToken);
 
-        return outcome;
+        return new BillerPaymentResult(outcome, failureReason);
+    }
+}
+
+internal sealed class FakeIntegrationEventPublisher : IIntegrationEventPublisher
+{
+    private readonly object _gate = new();
+    private readonly List<IIntegrationEvent> _published = new();
+
+    public IReadOnlyList<IIntegrationEvent> Published
+    {
+        get { lock (_gate) return _published.ToList(); }
+    }
+
+    public ValueTask PublishAsync<T>(T message, CancellationToken cancellationToken = default) where T : IIntegrationEvent
+    {
+        lock (_gate)
+            _published.Add(message);
+
+        return ValueTask.CompletedTask;
     }
 }
 
@@ -142,11 +203,13 @@ internal static class TestServices
         FakeFraudScreening? fraud = null,
         FakeWalletGateway? wallet = null,
         FakeBillerGateway? biller = null,
-        PaymentOptions? options = null)
+        PaymentOptions? options = null,
+        IIntegrationEventPublisher? eventPublisher = null)
         => new(
             repo ?? new InMemoryPaymentRepository(),
             fraud ?? new FakeFraudScreening(),
             wallet ?? new FakeWalletGateway(),
             biller ?? new FakeBillerGateway(),
-            options);
+            options,
+            eventPublisher);
 }

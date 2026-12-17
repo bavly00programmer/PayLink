@@ -7,11 +7,14 @@ public sealed class BillerCatalogDbContextFactory : IDesignTimeDbContextFactory<
 {
     public BillerCatalogDbContext CreateDbContext(string[] args)
     {
-        var connection = Environment.GetEnvironmentVariable("ConnectionStrings__PayLink")
-            ?? "Server=(localdb)\\mssqllocaldb;Database=PayLinkDesignTime;Trusted_Connection=True;TrustServerCertificate=True";
-
         var options = new DbContextOptionsBuilder<BillerCatalogDbContext>()
-            .UseSqlServer(connection, sql => sql.MigrationsAssembly(typeof(BillerCatalogDbContextFactory).Assembly.FullName))
+            .UseSqlServer(
+                "Server=(localdb)\\mssqllocaldb;Database=PayLinkDesignTime;Trusted_Connection=True;",
+                sql =>
+                {
+                    sql.MigrationsAssembly(typeof(BillerCatalogDbContextFactory).Assembly.FullName);
+                    sql.MigrationsHistoryTable("__EFMigrationsHistory", "billercatalog");
+                })
             .Options;
 
         return new BillerCatalogDbContext(options);

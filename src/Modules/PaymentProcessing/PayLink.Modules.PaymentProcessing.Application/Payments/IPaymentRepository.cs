@@ -6,6 +6,8 @@ public interface IPaymentRepository
 {
     Task<Payment?> FindByIdempotencyKeyAsync(string customerId, string idempotencyKey, CancellationToken cancellationToken = default);
 
+    Task<Payment?> FindByReferenceForUpdateAsync(string reference, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Must be atomic: throws <see cref="DuplicatePaymentException"/> when a payment with the same
     /// (CustomerId, IdempotencyKey) already exists.
