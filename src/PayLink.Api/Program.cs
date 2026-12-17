@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json.Serialization;
 using PayLink.Api.DependencyInjection;
 using PayLink.Api.Endpoints;
 using PayLink.Api.Errors;
@@ -8,6 +9,8 @@ using PayLink.Modules.Accounts.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddAuthentication(IdentityConstants.BearerScheme).AddBearerToken(IdentityConstants.BearerScheme);
@@ -26,6 +29,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 app.MapPayLinkHealth();
+app.MapPayLinkAccounts();
 app.MapPayLinkBillerCatalog();
 app.MapPayLinkBillInquiries();
 app.MapPayLinkPayments();

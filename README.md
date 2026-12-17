@@ -1,6 +1,6 @@
 # PayLink
 
-Bill-payment and wallet backend (ASP.NET Core / .NET 10, PostgreSQL 16).
+Bill-payment and wallet backend (ASP.NET Core / .NET 10 SQL Server).
 
 ## Requirements
 

@@ -13,6 +13,7 @@ using PayLink.Modules.BillerCatalog.Application.Catalog;
 using PayLink.Modules.BillerCatalog.Infrastructure.Persistence;
 using PayLink.Modules.BillerIntegration.Infrastructure.Adapters.AquaCo;
 using PayLink.Modules.PaymentProcessing.Application.Payments;
+using PayLink.Modules.PaymentProcessing.Infrastructure;
 using PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
 
 namespace PayLink.Tests.Api;
@@ -57,7 +58,9 @@ public sealed class LiveAquaCoApiFactory : WebApplicationFactory<Program>
             ReplaceDbContext<BillerCatalogDbContext>(services, _catalogConnection);
 
             services.RemoveAll<IWalletGateway>();
+            services.RemoveAll<ICustomerRiskProfileProvider>();
             services.AddSingleton<IWalletGateway>(WalletGateway);
+            services.AddScoped<ICustomerRiskProfileProvider, SimulatedRiskProfileProvider>();
 
             services.AddHttpClient<AquaCoAdapter>()
                 .ConfigurePrimaryHttpMessageHandler(() => new DelegatingStubHandler(this));

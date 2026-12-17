@@ -6,12 +6,15 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using PayLink.Api.Endpoints;
 using PayLink.Modules.BillerCatalog.Application.Catalog;
 using PayLink.Modules.BillerCatalog.Infrastructure.Persistence;
 using PayLink.Modules.BillerIntegration.Infrastructure.Persistence;
 using PayLink.Modules.Notifications.Domain.Notifications;
 using PayLink.Modules.Notifications.Infrastructure.Persistence;
+using PayLink.Modules.PaymentProcessing.Application.Payments;
+using PayLink.Modules.PaymentProcessing.Infrastructure;
 using PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
 
 namespace PayLink.Tests.Api;
@@ -44,6 +47,11 @@ public sealed class SmsOutageNotificationApiFactory : WebApplicationFactory<Prog
             ReplaceDbContext<BillerCatalogDbContext>(services, CatalogDbPath);
             ReplaceDbContext<NotificationsDbContext>(services, NotificationsDbPath);
             ReplaceDbContext<BillerIntegrationDbContext>(services, BillerIntegrationDbPath);
+
+            services.RemoveAll<IWalletGateway>();
+            services.RemoveAll<ICustomerRiskProfileProvider>();
+            services.AddScoped<IWalletGateway, SimulatedWalletGateway>();
+            services.AddScoped<ICustomerRiskProfileProvider, SimulatedRiskProfileProvider>();
         });
     }
 

@@ -19,6 +19,7 @@ using PayLink.Modules.BillerIntegration.Domain.Callbacks;
 using PayLink.Modules.BillerIntegration.Infrastructure.Adapters.TopUpNet;
 using PayLink.Modules.BillerIntegration.Infrastructure.Persistence;
 using PayLink.Modules.PaymentProcessing.Application.Payments;
+using PayLink.Modules.PaymentProcessing.Infrastructure;
 using PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
 
 namespace PayLink.Tests.Api;
@@ -58,7 +59,9 @@ public sealed class LiveTopUpNetApiFactory : WebApplicationFactory<Program>
             ReplaceDbContext<BillerIntegrationDbContext>(services, _billerIntegrationConnection);
 
             services.RemoveAll<IWalletGateway>();
+            services.RemoveAll<ICustomerRiskProfileProvider>();
             services.AddSingleton<IWalletGateway>(WalletGateway);
+            services.AddScoped<ICustomerRiskProfileProvider, SimulatedRiskProfileProvider>();
 
             services.RemoveAll<IPaymentResolutionGateway>();
             services.AddScoped<PaymentResolutionGateway>();

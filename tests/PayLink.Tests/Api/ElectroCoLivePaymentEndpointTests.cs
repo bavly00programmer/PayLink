@@ -7,12 +7,15 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http;
 using PayLink.Api.Endpoints;
 using PayLink.Modules.BillerCatalog.Application.Catalog;
 using PayLink.Modules.BillerCatalog.Infrastructure.Persistence;
 using PayLink.Modules.BillerIntegration.Infrastructure.Adapters.ElectroCo;
 using PayLink.Modules.BillerIntegration.Infrastructure.Persistence;
+using PayLink.Modules.PaymentProcessing.Application.Payments;
+using PayLink.Modules.PaymentProcessing.Infrastructure;
 using PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
 
 namespace PayLink.Tests.Api;
@@ -44,6 +47,11 @@ public sealed class LiveElectroCoApiFactory : WebApplicationFactory<Program>
             ReplaceDbContext<PaymentProcessingDbContext>(services, _paymentsConnection);
             ReplaceDbContext<BillerCatalogDbContext>(services, _catalogConnection);
             ReplaceDbContext<BillerIntegrationDbContext>(services, _billerIntegrationConnection);
+
+            services.RemoveAll<IWalletGateway>();
+            services.RemoveAll<ICustomerRiskProfileProvider>();
+            services.AddScoped<IWalletGateway, SimulatedWalletGateway>();
+            services.AddScoped<ICustomerRiskProfileProvider, SimulatedRiskProfileProvider>();
 
             services.AddHttpClient<ElectroCoV2Adapter>()
                 .ConfigurePrimaryHttpMessageHandler(() => new DelegatingStubHandler(this));

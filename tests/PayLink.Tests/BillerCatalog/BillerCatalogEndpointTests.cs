@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
@@ -62,6 +64,11 @@ public sealed class BillerCatalogApiFactory : WebApplicationFactory<Program>
 
 public sealed class BillerCatalogEndpointTests : IClassFixture<BillerCatalogApiFactory>, IAsyncLifetime
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
     private readonly BillerCatalogApiFactory _factory;
     private readonly HttpClient _client;
 
@@ -80,7 +87,7 @@ public sealed class BillerCatalogEndpointTests : IClassFixture<BillerCatalogApiF
         using var response = await _client.GetAsync("/billers");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var billers = await response.Content.ReadFromJsonAsync<List<BillerSummary>>();
+        var billers = await response.Content.ReadFromJsonAsync<List<BillerSummary>>(JsonOptions);
         Assert.NotNull(billers);
         Assert.Contains(billers, b => b.Code == "ELECTROCO");
         Assert.Contains(billers, b => b.Code == "AQUACO");
@@ -93,7 +100,7 @@ public sealed class BillerCatalogEndpointTests : IClassFixture<BillerCatalogApiF
     {
         using var electroResponse = await _client.GetAsync("/billers/electroco/services");
         Assert.Equal(HttpStatusCode.OK, electroResponse.StatusCode);
-        var electro = await electroResponse.Content.ReadFromJsonAsync<BillerWithServices>();
+        var electro = await electroResponse.Content.ReadFromJsonAsync<BillerWithServices>(JsonOptions);
         Assert.NotNull(electro);
         Assert.Single(electro.Services);
         Assert.Equal("MeterNumber", electro.Services[0].RequiredInputFields[0].FieldName);
@@ -132,7 +139,7 @@ public sealed class BillerCatalogEndpointTests : IClassFixture<BillerCatalogApiF
             }
         });
         Assert.Equal(HttpStatusCode.Created, addSvcRes.StatusCode);
-        var createdSvc = await addSvcRes.Content.ReadFromJsonAsync<BillerServiceDetails>();
+        var createdSvc = await addSvcRes.Content.ReadFromJsonAsync<BillerServiceDetails>(JsonOptions);
         Assert.NotNull(createdSvc);
 
         using var disableSvcRes = await _client.PatchAsJsonAsync($"/admin/services/{createdSvc.ServiceId}/status", new { IsActive = false });
@@ -140,7 +147,7 @@ public sealed class BillerCatalogEndpointTests : IClassFixture<BillerCatalogApiF
 
         using var customerServicesRes = await _client.GetAsync($"/billers/{billerCode}/services");
         Assert.Equal(HttpStatusCode.OK, customerServicesRes.StatusCode);
-        var customerServices = await customerServicesRes.Content.ReadFromJsonAsync<BillerWithServices>();
+        var customerServices = await customerServicesRes.Content.ReadFromJsonAsync<BillerWithServices>(JsonOptions);
         Assert.NotNull(customerServices);
         Assert.Empty(customerServices.Services);
 
@@ -185,7 +192,7 @@ public sealed class BillerCatalogEndpointTests : IClassFixture<BillerCatalogApiF
             RequiredInputFields = Array.Empty<RequiredInputFieldDto>()
         });
         Assert.Equal(HttpStatusCode.Created, addSvcRes.StatusCode);
-        var createdSvc = await addSvcRes.Content.ReadFromJsonAsync<BillerServiceDetails>();
+        var createdSvc = await addSvcRes.Content.ReadFromJsonAsync<BillerServiceDetails>(JsonOptions);
         Assert.NotNull(createdSvc);
 
         using var updateSvcRes = await _client.PutAsJsonAsync($"/admin/services/{createdSvc.ServiceId}", new
@@ -201,7 +208,7 @@ public sealed class BillerCatalogEndpointTests : IClassFixture<BillerCatalogApiF
             }
         });
         Assert.Equal(HttpStatusCode.OK, updateSvcRes.StatusCode);
-        var updatedSvc = await updateSvcRes.Content.ReadFromJsonAsync<BillerServiceDetails>();
+        var updatedSvc = await updateSvcRes.Content.ReadFromJsonAsync<BillerServiceDetails>(JsonOptions);
         Assert.NotNull(updatedSvc);
         Assert.Equal("Updated Service", updatedSvc.Name);
         Assert.Equal(BillerIntegrationMode.Batch, updatedSvc.IntegrationMode);
@@ -210,7 +217,7 @@ public sealed class BillerCatalogEndpointTests : IClassFixture<BillerCatalogApiF
         Assert.Equal(HttpStatusCode.OK, disableRes.StatusCode);
         using var enableRes = await _client.PatchAsJsonAsync($"/admin/services/{createdSvc.ServiceId}/status", new { IsActive = true });
         Assert.Equal(HttpStatusCode.OK, enableRes.StatusCode);
-        var reEnabled = await enableRes.Content.ReadFromJsonAsync<BillerServiceDetails>();
+        var reEnabled = await enableRes.Content.ReadFromJsonAsync<BillerServiceDetails>(JsonOptions);
         Assert.NotNull(reEnabled);
         Assert.True(reEnabled.IsActive);
 

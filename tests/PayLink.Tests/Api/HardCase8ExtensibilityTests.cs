@@ -1,17 +1,22 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using PayLink.Api.Endpoints;
 using PayLink.Modules.BillerCatalog.Application.Catalog;
 using PayLink.Modules.BillerCatalog.Domain.Billers;
 using PayLink.Modules.BillerCatalog.Infrastructure.Persistence;
 using PayLink.Modules.BillerIntegration.Application.Billers;
 using PayLink.Modules.BillerIntegration.Infrastructure.Persistence;
+using PayLink.Modules.PaymentProcessing.Application.Payments;
+using PayLink.Modules.PaymentProcessing.Infrastructure;
 using PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
 
 namespace PayLink.Tests.Api;
@@ -40,6 +45,11 @@ public sealed class HardCase8ApiFactory : WebApplicationFactory<Program>
 
             // Register a brand-new biller adapter purely via DI without modifying any existing module.
             services.AddSingleton<IBillerAdapter>(Adapter);
+
+            services.RemoveAll<IWalletGateway>();
+            services.RemoveAll<ICustomerRiskProfileProvider>();
+            services.AddScoped<IWalletGateway, SimulatedWalletGateway>();
+            services.AddScoped<ICustomerRiskProfileProvider, SimulatedRiskProfileProvider>();
         });
     }
 
@@ -85,7 +95,7 @@ public sealed class HardCase8ApiFactory : WebApplicationFactory<Program>
         {
             Inquiries.Add(request);
             return Task.FromResult(new BillInquiryResult(
-                BillerOutcome.Success,
+                PayLink.Modules.BillerIntegration.Application.Billers.BillerOutcome.Success,
                 BillAmount: 200.00m,
                 ExternalReference: "GAS-INQ-001"));
         }
@@ -94,7 +104,7 @@ public sealed class HardCase8ApiFactory : WebApplicationFactory<Program>
         {
             Payments.Add(request);
             return Task.FromResult(new BillerResult(
-                BillerOutcome.Success,
+                PayLink.Modules.BillerIntegration.Application.Billers.BillerOutcome.Success,
                 BillerTransactionId: "GAS-PAY-001"));
         }
     }
@@ -102,6 +112,11 @@ public sealed class HardCase8ApiFactory : WebApplicationFactory<Program>
 
 public sealed class HardCase8ExtensibilityTests : IClassFixture<HardCase8ApiFactory>
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
     private readonly HardCase8ApiFactory _factory;
 
     public HardCase8ExtensibilityTests(HardCase8ApiFactory factory)
@@ -139,13 +154,13 @@ public sealed class HardCase8ExtensibilityTests : IClassFixture<HardCase8ApiFact
             }
         });
         Assert.Equal(HttpStatusCode.Created, addServiceResponse.StatusCode);
-        var service = await addServiceResponse.Content.ReadFromJsonAsync<BillerServiceDetails>();
+        var service = await addServiceResponse.Content.ReadFromJsonAsync<BillerServiceDetails>(JsonOptions);
         Assert.NotNull(service);
 
         // 2. Verify discovery returns the newly onboarded biller and service.
         using var discoveryResponse = await client.GetAsync("/billers/GASCO/services");
         Assert.Equal(HttpStatusCode.OK, discoveryResponse.StatusCode);
-        var discovered = await discoveryResponse.Content.ReadFromJsonAsync<BillerWithServices>();
+        var discovered = await discoveryResponse.Content.ReadFromJsonAsync<BillerWithServices>(JsonOptions);
         Assert.NotNull(discovered);
         Assert.Single(discovered.Services);
         Assert.Equal("GAS_BILL", discovered.Services[0].Code);

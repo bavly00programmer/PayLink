@@ -14,15 +14,19 @@ using PayLink.Modules.BillerIntegration.Domain.Retries;
 using PayLink.Modules.BillerIntegration.Infrastructure.Adapters.TopUpNet;
 using PayLink.Modules.BillerIntegration.Infrastructure.Persistence;
 using PayLink.Modules.PaymentProcessing.Application.Payments;
+using PayLink.Modules.PaymentProcessing.Infrastructure;
 using PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
 
 namespace PayLink.Tests.Api;
 
 public sealed class LiveRetryWorkerApiFactory : WebApplicationFactory<Program>
 {
-    private readonly SqliteConnection _paymentsConnection = new("DataSource=:memory:");
-    private readonly SqliteConnection _catalogConnection = new("DataSource=:memory:");
-    private readonly SqliteConnection _billerIntegrationConnection = new("DataSource=:memory:");
+    private readonly string _paymentsCs = $"Data Source=paylink-retry-payments-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+    private readonly string _catalogCs = $"Data Source=paylink-retry-catalog-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+    private readonly string _billerIntegrationCs = $"Data Source=paylink-retry-biller-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+    private SqliteConnection? _paymentsConnection;
+    private SqliteConnection? _catalogConnection;
+    private SqliteConnection? _billerIntegrationConnection;
 
     private sealed class AllowAllWalletGateway : IWalletGateway
     {
@@ -41,6 +45,9 @@ public sealed class LiveRetryWorkerApiFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        _paymentsConnection = new SqliteConnection(_paymentsCs);
+        _catalogConnection = new SqliteConnection(_catalogCs);
+        _billerIntegrationConnection = new SqliteConnection(_billerIntegrationCs);
         _paymentsConnection.Open();
         _catalogConnection.Open();
         _billerIntegrationConnection.Open();
@@ -56,12 +63,14 @@ public sealed class LiveRetryWorkerApiFactory : WebApplicationFactory<Program>
 
         builder.ConfigureServices(services =>
         {
-            ReplaceDbContext<PaymentProcessingDbContext>(services, _paymentsConnection);
-            ReplaceDbContext<BillerCatalogDbContext>(services, _catalogConnection);
-            ReplaceDbContext<BillerIntegrationDbContext>(services, _billerIntegrationConnection);
+            ReplaceDbContext<PaymentProcessingDbContext>(services, _paymentsCs);
+            ReplaceDbContext<BillerCatalogDbContext>(services, _catalogCs);
+            ReplaceDbContext<BillerIntegrationDbContext>(services, _billerIntegrationCs);
 
             services.RemoveAll<IWalletGateway>();
+            services.RemoveAll<ICustomerRiskProfileProvider>();
             services.AddSingleton<IWalletGateway, AllowAllWalletGateway>();
+            services.AddScoped<ICustomerRiskProfileProvider, SimulatedRiskProfileProvider>();
 
             services.AddHttpClient<TopUpNetAdapter>()
                 .ConfigurePrimaryHttpMessageHandler(() => new DelegatingStubHandler(this));
@@ -88,13 +97,13 @@ public sealed class LiveRetryWorkerApiFactory : WebApplicationFactory<Program>
         base.Dispose(disposing);
         if (disposing)
         {
-            _paymentsConnection.Dispose();
-            _catalogConnection.Dispose();
-            _billerIntegrationConnection.Dispose();
+            _paymentsConnection?.Dispose();
+            _catalogConnection?.Dispose();
+            _billerIntegrationConnection?.Dispose();
         }
     }
 
-    private static void ReplaceDbContext<TContext>(IServiceCollection services, SqliteConnection connection)
+    private static void ReplaceDbContext<TContext>(IServiceCollection services, string connectionString)
         where TContext : DbContext
     {
         var toRemove = services
@@ -103,7 +112,7 @@ public sealed class LiveRetryWorkerApiFactory : WebApplicationFactory<Program>
             .ToList();
         foreach (var descriptor in toRemove) services.Remove(descriptor);
 
-        services.AddDbContext<TContext>(options => options.UseSqlite(connection));
+        services.AddDbContext<TContext>(options => options.UseSqlite(connectionString));
     }
 
     private sealed class DelegatingStubHandler(LiveRetryWorkerApiFactory owner) : HttpMessageHandler
