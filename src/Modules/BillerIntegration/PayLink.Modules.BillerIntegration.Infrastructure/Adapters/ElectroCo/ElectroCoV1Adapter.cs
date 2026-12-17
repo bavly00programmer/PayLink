@@ -5,7 +5,8 @@ using PayLink.Modules.BillerIntegration.Application.Billers;
 
 namespace PayLink.Modules.BillerIntegration.Infrastructure.Adapters.ElectroCo;
 
-public sealed class ElectroCoV1Adapter(HttpClient httpClient, IOptions<ElectroCoOptions> options) : IBillerAdapter
+public sealed class ElectroCoV1Adapter(HttpClient httpClient, IOptions<ElectroCoOptions> options)
+    : IBillerAdapter, IBillerPaymentStatusReader
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly ElectroCoOptions _options = options.Value;
@@ -23,8 +24,7 @@ public sealed class ElectroCoV1Adapter(HttpClient httpClient, IOptions<ElectroCo
         }
 
         return SendAsync(
-            "/api/v1/bills/inquiry",
-            new ElectroCoInquiryRequest(meterNumber),
+            ct => httpClient.PostAsJsonAsync("/api/v1/bills/inquiry", new ElectroCoInquiryRequest(meterNumber), JsonOptions, ct),
             (statusCode, payload) =>
             {
                 if (IsSuccessResponse(statusCode, payload) && payload!.BillAmount is not null)
@@ -62,22 +62,8 @@ public sealed class ElectroCoV1Adapter(HttpClient httpClient, IOptions<ElectroCo
         }
 
         return SendAsync(
-            "/api/v1/payments",
-            new ElectroCoPaymentRequest(request.PaymentReference, meterNumber, request.Amount),
-            (statusCode, payload) =>
-            {
-                if (IsSuccessResponse(statusCode, payload))
-                {
-                    return new BillerResult(
-                        BillerOutcome.Success,
-                        BillerTransactionId: payload!.TransactionId);
-                }
-
-                return new BillerResult(
-                    BillerOutcome.Refused,
-                    ErrorCode: payload?.ErrorCode ?? (statusCode is >= 200 and < 300 ? "INVALID_RESPONSE" : $"HTTP_{statusCode}"),
-                    Reason: payload?.Reason ?? "ElectroCo payment was refused.");
-            },
+            ct => httpClient.PostAsJsonAsync("/api/v1/payments", new ElectroCoPaymentRequest(request.PaymentReference, meterNumber, request.Amount), JsonOptions, ct),
+            MapPaymentResponse,
             timeoutResult: new BillerResult(
                 BillerOutcome.Timeout,
                 ErrorCode: "TIMEOUT",
@@ -89,9 +75,70 @@ public sealed class ElectroCoV1Adapter(HttpClient httpClient, IOptions<ElectroCo
             cancellationToken);
     }
 
-    private async Task<TResult> SendAsync<TRequest, TResult>(
-        string path,
-        TRequest body,
+    public Task<BillerResult> QueryStatusAsync(string paymentReference, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(paymentReference))
+        {
+            throw new ArgumentException("Payment reference is required.", nameof(paymentReference));
+        }
+
+        var path = $"/api/v1/payments/{Uri.EscapeDataString(paymentReference)}";
+        return SendAsync(
+            ct => httpClient.GetAsync(path, ct),
+            MapStatusQueryResponse,
+            timeoutResult: new BillerResult(
+                BillerOutcome.Timeout,
+                ErrorCode: "TIMEOUT",
+                Reason: "ElectroCo status query timed out."),
+            unreachableResult: new BillerResult(
+                BillerOutcome.Timeout,
+                ErrorCode: "BILLER_UNREACHABLE",
+                Reason: "ElectroCo is unreachable during status query."),
+            cancellationToken);
+    }
+
+    private static BillerResult MapPaymentResponse(int statusCode, ElectroCoResponsePayload? payload)
+    {
+        if (IsSuccessResponse(statusCode, payload))
+        {
+            return new BillerResult(
+                BillerOutcome.Success,
+                BillerTransactionId: payload!.TransactionId);
+        }
+
+        return new BillerResult(
+            BillerOutcome.Refused,
+            ErrorCode: payload?.ErrorCode ?? (statusCode is >= 200 and < 300 ? "INVALID_RESPONSE" : $"HTTP_{statusCode}"),
+            Reason: payload?.Reason ?? "ElectroCo payment was refused.");
+    }
+
+    private static BillerResult MapStatusQueryResponse(int statusCode, ElectroCoResponsePayload? payload)
+    {
+        if (IsSuccessResponse(statusCode, payload))
+        {
+            return new BillerResult(
+                BillerOutcome.Success,
+                BillerTransactionId: payload!.TransactionId);
+        }
+
+        if (statusCode >= 500 ||
+            string.Equals(payload?.Status, "Pending", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(payload?.Status, "Unknown", StringComparison.OrdinalIgnoreCase))
+        {
+            return new BillerResult(
+                BillerOutcome.Timeout,
+                ErrorCode: payload?.ErrorCode ?? $"HTTP_{statusCode}",
+                Reason: payload?.Reason ?? "ElectroCo payment status is still pending.");
+        }
+
+        return new BillerResult(
+            BillerOutcome.Refused,
+            ErrorCode: payload?.ErrorCode ?? (statusCode is >= 200 and < 300 ? "INVALID_RESPONSE" : $"HTTP_{statusCode}"),
+            Reason: payload?.Reason ?? "ElectroCo payment was refused.");
+    }
+
+    private async Task<TResult> SendAsync<TResult>(
+        Func<CancellationToken, Task<HttpResponseMessage>> sendRequest,
         Func<int, ElectroCoResponsePayload?, TResult> mapResponse,
         TResult timeoutResult,
         TResult unreachableResult,
@@ -102,7 +149,7 @@ public sealed class ElectroCoV1Adapter(HttpClient httpClient, IOptions<ElectroCo
 
         try
         {
-            using var response = await httpClient.PostAsJsonAsync(path, body, JsonOptions, timeoutCts.Token);
+            using var response = await sendRequest(timeoutCts.Token);
             var payload = await TryReadPayloadAsync(response.Content, timeoutCts.Token);
             return mapResponse((int)response.StatusCode, payload);
         }

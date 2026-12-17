@@ -9,6 +9,7 @@ using PayLink.Modules.BillerIntegration.Infrastructure.Adapters.ElectroCo;
 using PayLink.Modules.BillerIntegration.Infrastructure.Adapters.TopUpNet;
 using PayLink.Modules.BillerIntegration.Infrastructure.Callbacks;
 using PayLink.Modules.BillerIntegration.Infrastructure.Persistence;
+using PayLink.Modules.BillerIntegration.Infrastructure.Retries;
 
 namespace PayLink.Modules.BillerIntegration.Infrastructure;
 
@@ -26,6 +27,15 @@ public static class DependencyInjection
 
         services.AddSingleton<BillerCallbackSignatureVerifier>();
         services.AddScoped<BillerCallbackService>();
+        services.Configure<BillerRetryOptions>(configuration.GetSection(BillerRetryOptions.SectionName));
+        services.AddSingleton<IBillerRetryScheduler, BillerRetryScheduler>();
+        services.AddTransient<IBillerRetryCommand, QueryBillerStatusCommand>();
+        services.AddScoped<BillerRetryProcessor>();
+
+        if (configuration.GetValue<bool>("Workers:Enabled"))
+        {
+            services.AddHostedService<BillerRetryWorker>();
+        }
 
         if (configuration.GetValue<bool>("BillerIntegration:UseLiveAdapters"))
         {
@@ -37,6 +47,7 @@ public static class DependencyInjection
             });
 
             services.AddTransient<IBillerAdapter>(sp => sp.GetRequiredService<ElectroCoV1Adapter>());
+            services.AddTransient<IBillerPaymentStatusReader>(sp => sp.GetRequiredService<ElectroCoV1Adapter>());
 
             services.Configure<AquaCoOptions>(configuration.GetSection(AquaCoOptions.SectionName));
             services.AddHttpClient<AquaCoAdapter>((sp, client) =>

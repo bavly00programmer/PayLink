@@ -12,6 +12,7 @@ using PayLink.Api.Endpoints;
 using PayLink.Modules.BillerCatalog.Application.Catalog;
 using PayLink.Modules.BillerCatalog.Infrastructure.Persistence;
 using PayLink.Modules.BillerIntegration.Infrastructure.Adapters.ElectroCo;
+using PayLink.Modules.BillerIntegration.Infrastructure.Persistence;
 using PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
 
 namespace PayLink.Tests.Api;
@@ -20,6 +21,7 @@ public sealed class LiveElectroCoApiFactory : WebApplicationFactory<Program>
 {
     private readonly SqliteConnection _paymentsConnection = new("DataSource=:memory:");
     private readonly SqliteConnection _catalogConnection = new("DataSource=:memory:");
+    private readonly SqliteConnection _billerIntegrationConnection = new("DataSource=:memory:");
 
     public Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> Handler { get; set; } =
         (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
@@ -31,6 +33,7 @@ public sealed class LiveElectroCoApiFactory : WebApplicationFactory<Program>
     {
         _paymentsConnection.Open();
         _catalogConnection.Open();
+        _billerIntegrationConnection.Open();
 
         builder.UseSetting("BillerIntegration:UseLiveAdapters", "true");
         builder.UseSetting("BillerIntegration:ElectroCo:BaseUrl", "http://mock-electroco:8080");
@@ -40,6 +43,7 @@ public sealed class LiveElectroCoApiFactory : WebApplicationFactory<Program>
         {
             ReplaceDbContext<PaymentProcessingDbContext>(services, _paymentsConnection);
             ReplaceDbContext<BillerCatalogDbContext>(services, _catalogConnection);
+            ReplaceDbContext<BillerIntegrationDbContext>(services, _billerIntegrationConnection);
 
             services.AddHttpClient<ElectroCoV1Adapter>()
                 .ConfigurePrimaryHttpMessageHandler(() => new DelegatingStubHandler(this));
@@ -50,6 +54,7 @@ public sealed class LiveElectroCoApiFactory : WebApplicationFactory<Program>
     {
         using var scope = Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<PaymentProcessingDbContext>().Database.EnsureCreatedAsync();
+        await scope.ServiceProvider.GetRequiredService<BillerIntegrationDbContext>().Database.EnsureCreatedAsync();
 
         var catalogDb = scope.ServiceProvider.GetRequiredService<BillerCatalogDbContext>();
         await catalogDb.Database.EnsureCreatedAsync();
@@ -68,6 +73,7 @@ public sealed class LiveElectroCoApiFactory : WebApplicationFactory<Program>
         {
             _paymentsConnection.Dispose();
             _catalogConnection.Dispose();
+            _billerIntegrationConnection.Dispose();
         }
     }
 

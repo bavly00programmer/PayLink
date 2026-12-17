@@ -8,7 +8,9 @@ namespace PayLink.Api.Integrations;
 
 public sealed class BillerGatewayAdapter(
     IBillerCatalogReader catalogReader,
-    IBillerAdapterFactory adapterFactory) : IBillerGateway
+    IBillerAdapterFactory adapterFactory,
+    IBillerRetryScheduler? retryScheduler = null,
+    IHttpContextAccessor? httpContextAccessor = null) : IBillerGateway
 {
     public async Task<PaymentOutcome> PayAsync(BillerPaymentRequest request, CancellationToken cancellationToken = default)
         => (await PayWithResultAsync(request, cancellationToken)).Outcome;
@@ -27,17 +29,37 @@ public sealed class BillerGatewayAdapter(
             return new BillerPaymentResult(PaymentOutcome.Refused, resolution.ErrorMessage);
         }
 
-        var result = await resolution.Adapter!.PayAsync(
-            new BillerPayRequest(
+        BillerResult result;
+        try
+        {
+            result = await resolution.Adapter!.PayAsync(
+                new BillerPayRequest(
+                    request.PaymentReference,
+                    resolution.Service!.BillerCode,
+                    resolution.Service.Code,
+                    request.Amount,
+                    resolution.Input),
+                cancellationToken);
+        }
+        catch (OperationCanceledException) when (!IsCallerDisconnected())
+        {
+            result = new BillerResult(IntegrationOutcome.Timeout, "TIMEOUT", "Biller payment timed out.");
+        }
+
+        if (result.Outcome == IntegrationOutcome.Timeout && retryScheduler is not null)
+        {
+            await retryScheduler.ScheduleAsync(
                 request.PaymentReference,
                 resolution.Service!.BillerCode,
-                resolution.Service.Code,
-                request.Amount,
-                resolution.Input),
-            cancellationToken);
+                resolution.Input,
+                CancellationToken.None);
+        }
 
         return new BillerPaymentResult(MapOutcome(result.Outcome), result.Reason ?? result.ErrorCode);
     }
+
+    private bool IsCallerDisconnected() =>
+        httpContextAccessor?.HttpContext?.RequestAborted.IsCancellationRequested == true;
 
     private static PaymentOutcome MapOutcome(IntegrationOutcome outcome) => outcome switch
     {

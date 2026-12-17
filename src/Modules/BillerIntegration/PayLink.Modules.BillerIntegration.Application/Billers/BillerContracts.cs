@@ -63,6 +63,23 @@ public interface IPaymentResolutionGateway
         CancellationToken cancellationToken = default);
 }
 
+public interface IBillerRetryScheduler
+{
+    Task ScheduleAsync(
+        string paymentReference,
+        string billerCode,
+        IReadOnlyDictionary<string, string>? customerInput,
+        CancellationToken cancellationToken = default);
+}
+
+public interface IBillerRetryCommand
+{
+    Task<BillerResult> ExecuteAsync(
+        string billerCode,
+        string paymentReference,
+        CancellationToken cancellationToken = default);
+}
+
 public sealed class BillerAdapterNotFoundException(string billerCode)
     : InvalidOperationException($"No biller adapter registered for biller code '{billerCode}'.")
 {

@@ -30,6 +30,7 @@ public static class PayLinkModules
 {
     public static IServiceCollection AddPayLinkModules(this IServiceCollection services, IConfiguration configuration)
     {
+        services.AddHttpContextAccessor();
         services.AddInProcessEventBus();
         services.TryAddSingleton(TimeProvider.System);
         services.Configure<FeePromotionOptions>(configuration.GetSection(FeePromotionOptions.SectionName));
