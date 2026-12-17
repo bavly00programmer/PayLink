@@ -61,5 +61,9 @@ public static class PayLinkModules
         {
             await context.Database.MigrateAsync(cancellationToken);
         }
+
+        await BillerCatalogSeeder.SeedAsync(
+            scope.ServiceProvider.GetRequiredService<BillerCatalogDbContext>(),
+            cancellationToken);
     }
 }
