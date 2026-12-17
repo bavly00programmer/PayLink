@@ -16,6 +16,8 @@ public partial class Payment
     public string CustomerId { get; private set; } = "";
     public string IdempotencyKey { get; private set; } = "";
     public int BillerServiceId { get; private set; }
+    public string? AgentId { get; private set; }
+    public bool PromotionApplied { get; private set; }
     public decimal BillAmount { get; private set; }
     public decimal FeeAmount { get; private set; }
     public decimal TotalAmount => BillAmount + FeeAmount;
@@ -24,7 +26,7 @@ public partial class Payment
     /// <summary>Every status the payment has been through, oldest first (the payment_history trail).</summary>
     public IReadOnlyList<PaymentHistoryEntry> History => _history.AsReadOnly();
 
-    public static Payment Create(string customerId, string idempotencyKey, int billerServiceId, decimal billAmount, decimal feeAmount)
+    public static Payment Create(string customerId, string idempotencyKey, int billerServiceId, decimal billAmount, decimal feeAmount, string? agentId = null, bool promotionApplied = false)
     {
         if (billAmount <= 0)
             throw new ArgumentException("Amount must be positive");
@@ -35,7 +37,9 @@ public partial class Payment
             IdempotencyKey = idempotencyKey,
             BillerServiceId = billerServiceId,
             BillAmount = billAmount,
-            FeeAmount = feeAmount
+            FeeAmount = feeAmount,
+            AgentId = string.IsNullOrWhiteSpace(agentId) ? null : agentId.Trim(),
+            PromotionApplied = promotionApplied
         };
     }
 

@@ -71,6 +71,8 @@ public sealed partial class EfPaymentRepository : IPaymentRepository
         CustomerId = payment.CustomerId,
         IdempotencyKey = payment.IdempotencyKey,
         BillerServiceId = payment.BillerServiceId,
+        AgentId = payment.AgentId,
+        PromotionApplied = payment.PromotionApplied,
         BillAmount = payment.BillAmount,
         FeeAmount = payment.FeeAmount,
         Status = payment.Status,
@@ -88,5 +90,7 @@ public sealed partial class EfPaymentRepository : IPaymentRepository
         record.BillAmount,
         record.FeeAmount,
         record.Status,
-        record.History.OrderBy(h => h.Id).Select(h => new PaymentHistoryEntry(h.Status, h.OccurredAt)));
+        record.History.OrderBy(h => h.Id).Select(h => new PaymentHistoryEntry(h.Status, h.OccurredAt)),
+        record.AgentId,
+        record.PromotionApplied);
 }

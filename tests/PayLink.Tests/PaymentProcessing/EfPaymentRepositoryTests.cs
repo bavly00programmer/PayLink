@@ -46,6 +46,21 @@ public sealed class EfPaymentRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task Agent_and_promotion_details_survive_payment_persistence()
+    {
+        var payment = Payment.Create("cust-1", "agent-key", 7, 100m, 0m, "agent-1", promotionApplied: true);
+        await using (var db = NewContext())
+            await new EfPaymentRepository(db).AddAsync(payment);
+
+        await using var readDb = NewContext();
+        var found = await new EfPaymentRepository(readDb).FindByIdempotencyKeyAsync("cust-1", "agent-key");
+
+        Assert.NotNull(found);
+        Assert.Equal("agent-1", found.AgentId);
+        Assert.True(found.PromotionApplied);
+    }
+
+    [Fact]
     public async Task Same_Customer_And_Key_Twice_Throws_DuplicatePayment()
     {
         await using (var db = NewContext())

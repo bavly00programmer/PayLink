@@ -31,6 +31,11 @@
 
     <ItemGroup>
     <ProjectReference Include="..\..\src\Modules\FraudChecks\PayLink.Modules.FraudChecks.Domain\PayLink.Modules.FraudChecks.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\FeesAndCommissions\PayLink.Modules.FeesAndCommissions.Domain\PayLink.Modules.FeesAndCommissions.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\FeesAndCommissions\PayLink.Modules.FeesAndCommissions.Application\PayLink.Modules.FeesAndCommissions.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\FeesAndCommissions\PayLink.Modules.FeesAndCommissions.Infrastructure\PayLink.Modules.FeesAndCommissions.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\PaymentProcessing\PayLink.Modules.PaymentProcessing.Application\PayLink.Modules.PaymentProcessing.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\PaymentProcessing\PayLink.Modules.PaymentProcessing.Infrastructure\PayLink.Modules.PaymentProcessing.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

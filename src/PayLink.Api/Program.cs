@@ -22,6 +22,7 @@ app.UseAuthorization();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 app.MapPayLinkHealth();
 app.MapPayLinkPayments();
+app.MapPayLinkFees();
 app.Run();
 
 public partial class Program { }

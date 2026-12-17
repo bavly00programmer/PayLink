@@ -1,4 +1,5 @@
 using PayLink.Modules.PaymentProcessing.Domain.Payments;
+using PayLink.Modules.FeesAndCommissions.Application.Contracts;
 
 namespace PayLink.Modules.PaymentProcessing.Application.Payments;
 
@@ -7,7 +8,8 @@ public sealed class PaymentService(
     IFraudScreening fraudScreening,
     IWalletGateway wallet,
     IBillerGateway biller,
-    PaymentOptions? options = null)
+    PaymentOptions? options = null,
+    IFeesAndCommissionsService? feesAndCommissions = null)
 {
     private readonly PaymentOptions _options = options ?? new PaymentOptions();
 
@@ -15,14 +17,24 @@ public sealed class PaymentService(
     {
         var existing = await repository.FindByIdempotencyKeyAsync(command.CustomerId, command.IdempotencyKey, ct);
         if (existing is not null)
+        {
+            await ProcessCommissionIfRequiredAsync(existing, ct);
             return existing;
+        }
+
+        var quote = feesAndCommissions is null
+            ? null
+            : await feesAndCommissions.CalculateFeeAsync(
+                new FeeCalculationRequest(command.BillerServiceId, command.Category, command.BillAmount), ct);
 
         var payment = Payment.Create(
             command.CustomerId,
             command.IdempotencyKey,
             command.BillerServiceId,
             command.BillAmount,
-            command.FeeAmount);
+            quote?.ServiceFee ?? command.FeeAmount,
+            command.AgentId,
+            quote?.PromotionApplied ?? false);
 
         // Reserve the idempotency key BEFORE any side effect.
         // The repository enforces uniqueness atomically, so only one concurrent request wins.
@@ -36,6 +48,7 @@ public sealed class PaymentService(
             if (winner is null)
                 throw;
 
+            await ProcessCommissionIfRequiredAsync(winner, ct);
             return winner;
         }
 
@@ -56,7 +69,27 @@ public sealed class PaymentService(
         }
 
         await repository.UpdateAsync(payment, ct);
+        await ProcessCommissionIfRequiredAsync(payment, ct);
         return payment;
+    }
+
+    private async Task ProcessCommissionIfRequiredAsync(Payment payment, CancellationToken ct)
+    {
+        if (feesAndCommissions is null || payment.AgentId is null)
+            return;
+
+        var outcome = payment.Status switch
+        {
+            PaymentStatus.Completed => CommissionPaymentOutcome.Completed,
+            PaymentStatus.Failed => CommissionPaymentOutcome.Failed,
+            PaymentStatus.Rejected => CommissionPaymentOutcome.Rejected,
+            PaymentStatus.Unknown => CommissionPaymentOutcome.Unknown,
+            _ => (CommissionPaymentOutcome?)null
+        };
+
+        if (outcome is null) return;
+        await feesAndCommissions.ProcessAgentCommissionAsync(
+            new AgentCommissionRequest(payment.AgentId, payment.Reference, payment.FeeAmount, outcome.Value, payment.PromotionApplied), ct);
     }
 
     private async Task SubmitToBillerAsync(Payment payment, CancellationToken ct)

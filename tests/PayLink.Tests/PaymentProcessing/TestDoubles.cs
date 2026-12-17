@@ -104,6 +104,13 @@ internal sealed class FakeWalletGateway(bool canHold = true, decimal? balance = 
         return Task.CompletedTask;
     }
 
+    public Task CreditAgentCommissionAsync(string agentId, string paymentReference, decimal amount, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(agentId)) throw new ArgumentException("Agent ID is required.", nameof(agentId));
+        if (string.IsNullOrWhiteSpace(paymentReference)) throw new ArgumentException("Payment reference is required.", nameof(paymentReference));
+        if (amount <= 0) throw new ArgumentOutOfRangeException(nameof(amount));
+        return Task.CompletedTask;
+    }
     public Task CaptureAsync(string paymentReference, CancellationToken cancellationToken = default)
     {
         lock (_gate)

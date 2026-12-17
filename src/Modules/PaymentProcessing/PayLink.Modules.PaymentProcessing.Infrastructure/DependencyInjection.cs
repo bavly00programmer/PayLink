@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using PayLink.Modules.PaymentProcessing.Application.Payments;
 using PayLink.Modules.PaymentProcessing.Infrastructure.Fraud;
 using PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
+using PayLink.Modules.FeesAndCommissions.Application.Contracts;
 namespace PayLink.Modules.PaymentProcessing.Infrastructure;
 
 public static class DependencyInjection
@@ -25,6 +26,7 @@ public static class DependencyInjection
 
         // Temporary simulated adapters. TryAdd => a teammate's real registration (wallet / biller / risk profile) wins.
         services.TryAddScoped<IWalletGateway, SimulatedWalletGateway>();
+        services.TryAddScoped<IAgentCommissionCreditPort, WalletAgentCommissionCreditPort>();
         services.TryAddScoped<IBillerGateway, SimulatedBillerGateway>();
         services.TryAddScoped<ICustomerRiskProfileProvider, SimulatedRiskProfileProvider>();
 

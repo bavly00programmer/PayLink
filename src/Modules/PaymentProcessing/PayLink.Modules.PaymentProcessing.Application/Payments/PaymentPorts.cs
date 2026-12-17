@@ -14,6 +14,7 @@ public interface IWalletGateway
     Task<bool> TryHoldAsync(string customerId, string paymentReference, decimal amount, CancellationToken cancellationToken = default);
     Task ReleaseAsync(string paymentReference, CancellationToken cancellationToken = default);
     Task CaptureAsync(string paymentReference, CancellationToken cancellationToken = default);
+    Task CreditAgentCommissionAsync(string agentId, string paymentReference, decimal amount, CancellationToken cancellationToken = default);
 }
 
 
