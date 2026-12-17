@@ -1,9 +1,14 @@
+using PayLink.BuildingBlocks.Contracts;
 using PayLink.Modules.PaymentProcessing.Application.Payments;
 using PayLink.Modules.PaymentProcessing.Domain.Payments;
 
 namespace PayLink.Api.Endpoints;
 
-public sealed record InitiatePaymentRequest(string CustomerId, int BillerServiceId, decimal BillAmount);
+public sealed record InitiatePaymentRequest(
+    string CustomerId,
+    int BillerServiceId,
+    decimal BillAmount,
+    IReadOnlyDictionary<string, string>? CustomerInput = null);
 
 public sealed record PaymentHistoryItem(string Status, DateTimeOffset OccurredAt);
 
@@ -38,6 +43,8 @@ public static class PaymentEndpoints
             InitiatePaymentRequest request,
             HttpRequest http,
             PaymentService payments,
+            IConfiguration configuration,
+            IFeeCalculator feeCalculator,
             CancellationToken cancellationToken) =>
         {
             var idempotencyKey = http.Headers["Idempotency-Key"].ToString();
@@ -46,7 +53,18 @@ public static class PaymentEndpoints
             if (string.IsNullOrWhiteSpace(request.CustomerId) || request.BillAmount <= 0)
                 return Results.Problem("CustomerId and a positive BillAmount are required.", statusCode: StatusCodes.Status400BadRequest);
 
-            var command = new InitiatePaymentCommand(request.CustomerId, idempotencyKey, request.BillerServiceId, request.BillAmount, StandardFee);
+            var useLiveAdapters = configuration.GetValue<bool>("BillerIntegration:UseLiveAdapters");
+            var feeAmount = useLiveAdapters
+                ? await feeCalculator.CalculateFeeAsync(request.BillerServiceId, request.BillAmount, cancellationToken)
+                : StandardFee;
+
+            var command = new InitiatePaymentCommand(
+                request.CustomerId,
+                idempotencyKey,
+                request.BillerServiceId,
+                request.BillAmount,
+                feeAmount,
+                request.CustomerInput);
             var payment = await payments.InitiateAsync(command, cancellationToken);
 
             return Results.Ok(PaymentResponse.From(payment));

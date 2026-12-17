@@ -1,3 +1,4 @@
+using PayLink.BuildingBlocks.Contracts;
 using PayLink.Modules.PaymentProcessing.Domain.Payments;
 
 namespace PayLink.Modules.PaymentProcessing.Application.Payments;
@@ -7,9 +8,13 @@ public sealed class PaymentService(
     IFraudScreening fraudScreening,
     IWalletGateway wallet,
     IBillerGateway biller,
-    PaymentOptions? options = null)
+    PaymentOptions? options = null,
+    IIntegrationEventPublisher? eventPublisher = null,
+    TimeProvider? timeProvider = null)
 {
+    private const string DefaultFailureReason = "Biller refused payment.";
     private readonly PaymentOptions _options = options ?? new PaymentOptions();
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     public async Task<Payment> InitiateAsync(InitiatePaymentCommand command, CancellationToken ct = default)
     {
@@ -41,6 +46,7 @@ public sealed class PaymentService(
 
         var screening = await fraudScreening.ScreenAsync(new FraudScreeningRequest(payment.CustomerId, payment.BillAmount), ct);
 
+        string? failureReason = null;
         if (!screening.Passed)
         {
             payment.Reject();
@@ -52,47 +58,127 @@ public sealed class PaymentService(
         else
         {
             payment.HoldFunds();
-            await SubmitToBillerAsync(payment, ct);
+            failureReason = await SubmitToBillerAsync(payment, command.CustomerInput, ct);
         }
 
         await repository.UpdateAsync(payment, ct);
+        await PublishTerminalEventAsync(payment, failureReason, ct);
         return payment;
     }
 
-    private async Task SubmitToBillerAsync(Payment payment, CancellationToken ct)
+    public async Task<bool> ResolveBillerOutcomeAsync(
+        string reference,
+        BillerOutcome outcome,
+        string? failureReason = null,
+        CancellationToken ct = default)
+    {
+        if (outcome is not (BillerOutcome.Success or BillerOutcome.Refused))
+            throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "Resolution outcome must be Success or Refused.");
+
+        var payment = await repository.FindByReferenceForUpdateAsync(reference, ct);
+        if (payment is null || payment.Status is not (PaymentStatus.SentToBiller or PaymentStatus.Unknown))
+            return false;
+
+        if (outcome == BillerOutcome.Success)
+            payment.Complete();
+        else
+            payment.Fail();
+
+        try
+        {
+            await repository.UpdateAsync(payment, ct);
+        }
+        catch (ConcurrentPaymentUpdateException)
+        {
+            // Hard case #6: simultaneous resolution lost the concurrency race; treat as idempotent no-op.
+            return false;
+        }
+
+        if (outcome == BillerOutcome.Success)
+            await wallet.CaptureAsync(payment.Reference, ct);
+        else
+            await wallet.ReleaseAsync(payment.Reference, ct);
+
+        await PublishTerminalEventAsync(payment, failureReason, ct);
+        return true;
+    }
+
+    private async Task<string?> SubmitToBillerAsync(Payment payment, IReadOnlyDictionary<string, string>? customerInput, CancellationToken ct)
     {
         payment.SendToBiller();
 
-        var outcome = await CallBillerWithTimeoutAsync(payment, ct);
+        var result = await CallBillerWithTimeoutAsync(payment, customerInput, ct);
 
-        switch (outcome)
+        switch (result.Outcome)
         {
             case BillerOutcome.Success:
                 payment.Complete();
                 await wallet.CaptureAsync(payment.Reference, ct);
-                break;
+                return null;
+
+            case BillerOutcome.Accepted:
+                // Async biller acceptance (e.g. TopUpNet): stay SentToBiller with funds held until callback.
+                return null;
 
             case BillerOutcome.Refused:
                 // Hard case #3: the payment becomes Failed and the hold is released.
                 payment.Fail();
                 await wallet.ReleaseAsync(payment.Reference, ct);
-                break;
+                return result.FailureReason;
 
             case BillerOutcome.Timeout:
                 payment.MarkUnknown(); // keep the hold, never auto-refund
-                break;
+                return null;
 
             default:
-                throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "Unknown biller outcome");
+                throw new ArgumentOutOfRangeException(nameof(result.Outcome), result.Outcome, "Unknown biller outcome");
         }
     }
 
-    private async Task<BillerOutcome> CallBillerWithTimeoutAsync(Payment payment, CancellationToken ct)
+    private async Task PublishTerminalEventAsync(Payment payment, string? failureReason, CancellationToken ct)
+    {
+        if (eventPublisher is null)
+            return;
+
+        var occurredAt = _timeProvider.GetUtcNow();
+        if (payment.Status == PaymentStatus.Completed)
+        {
+            await eventPublisher.PublishAsync(
+                new PaymentCompletedIntegrationEvent(
+                    payment.Reference,
+                    payment.CustomerId,
+                    payment.BillerServiceId,
+                    payment.BillAmount,
+                    payment.FeeAmount,
+                    payment.TotalAmount,
+                    occurredAt),
+                ct);
+        }
+        else if (payment.Status == PaymentStatus.Failed)
+        {
+            await eventPublisher.PublishAsync(
+                new PaymentFailedIntegrationEvent(
+                    payment.Reference,
+                    payment.CustomerId,
+                    payment.BillerServiceId,
+                    payment.BillAmount,
+                    payment.FeeAmount,
+                    payment.TotalAmount,
+                    string.IsNullOrWhiteSpace(failureReason) ? DefaultFailureReason : failureReason,
+                    occurredAt),
+                ct);
+        }
+    }
+
+    private async Task<BillerPaymentResult> CallBillerWithTimeoutAsync(
+        Payment payment,
+        IReadOnlyDictionary<string, string>? customerInput,
+        CancellationToken ct)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
-        var call = biller.PayAsync(
-            new BillerPaymentRequest(payment.Reference, payment.BillerServiceId, payment.BillAmount),
+        var call = biller.PayWithResultAsync(
+            new BillerPaymentRequest(payment.Reference, payment.BillerServiceId, payment.BillAmount, customerInput),
             cts.Token);
 
         var finished = await Task.WhenAny(call, Task.Delay(_options.BillerTimeout, ct));
@@ -104,6 +190,6 @@ public sealed class PaymentService(
 
         cts.Cancel();
         _ = call.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
-        return BillerOutcome.Timeout;
+        return new BillerPaymentResult(BillerOutcome.Timeout);
     }
 }

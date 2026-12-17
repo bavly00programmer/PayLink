@@ -23,6 +23,15 @@ public sealed partial class EfPaymentRepository : IPaymentRepository
         return record is null ? null : ToDomain(record);
     }
 
+    public async Task<Payment?> FindByReferenceForUpdateAsync(string reference, CancellationToken cancellationToken = default)
+    {
+        var record = await _db.Payments
+            .Include(p => p.History)
+            .FirstOrDefaultAsync(p => p.Reference == reference, cancellationToken);
+
+        return record is null ? null : ToDomain(record);
+    }
+
     public async Task AddAsync(Payment payment, CancellationToken cancellationToken = default)
     {
         _db.Payments.Add(ToRecord(payment));
@@ -49,9 +58,11 @@ public sealed partial class EfPaymentRepository : IPaymentRepository
 
     public async Task UpdateAsync(Payment payment, CancellationToken cancellationToken = default)
     {
-        var record = await _db.Payments
-            .Include(p => p.History)
-            .SingleAsync(p => p.Reference == payment.Reference, cancellationToken);
+        var record = _db.ChangeTracker.Entries<PaymentRecord>()
+            .FirstOrDefault(e => e.Entity.Reference == payment.Reference)?.Entity
+            ?? await _db.Payments
+                .Include(p => p.History)
+                .SingleAsync(p => p.Reference == payment.Reference, cancellationToken);
 
         record.Status = payment.Status;
 
@@ -61,7 +72,15 @@ public sealed partial class EfPaymentRepository : IPaymentRepository
             record.History.Add(new PaymentHistoryRecord { Status = entry.Status, OccurredAt = entry.OccurredAt });
         }
 
-        await _db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            _db.ChangeTracker.Clear();
+            throw new ConcurrentPaymentUpdateException(payment.Reference);
+        }
     }
 
     private static PaymentRecord ToRecord(Payment payment) => new()

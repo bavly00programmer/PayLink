@@ -5,4 +5,5 @@ public sealed record InitiatePaymentCommand(
     string IdempotencyKey,
     int BillerServiceId,
     decimal BillAmount,
-    decimal FeeAmount);
+    decimal FeeAmount,
+    IReadOnlyDictionary<string, string>? CustomerInput = null);
