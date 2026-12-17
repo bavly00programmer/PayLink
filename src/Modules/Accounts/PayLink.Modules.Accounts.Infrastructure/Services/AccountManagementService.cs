@@ -1,0 +1,142 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using PayLink.Modules.Accounts.Application.Accounts;
+using PayLink.Modules.Accounts.Domain.Entities;
+using PayLink.Modules.Accounts.Domain.Enums;
+using PayLink.Modules.Accounts.Infrastructure.Persistence;
+
+namespace PayLink.Modules.Accounts.Infrastructure.Services;
+
+public sealed class AccountManagementService(
+    AccountsDbContext db,
+    UserManager<ApplicationUser> userManager,
+    RoleManager<IdentityRole> roleManager,
+    TimeProvider clock) : IAccountManagementService
+{
+    private const string CustomerRole = "Customer";
+    private const string AgentRole = "Agent";
+
+    public async Task<AccountCreatedResult> RegisterCustomerAsync(
+        RegisterCustomerRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateCommon(request.Email, request.PhoneNumber, request.FullName, request.Password);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var user = new ApplicationUser
+        {
+            UserName = request.Email.Trim(),
+            Email = request.Email.Trim(),
+            PhoneNumber = request.PhoneNumber.Trim(),
+            FullName = request.FullName.Trim(),
+            EmailConfirmed = false
+        };
+
+        var createResult = await userManager.CreateAsync(user, request.Password);
+        EnsureSuccess(createResult, "Customer registration failed.");
+
+        await EnsureRoleAsync(CustomerRole);
+        var roleResult = await userManager.AddToRoleAsync(user, CustomerRole);
+        EnsureSuccess(roleResult, "Could not assign the Customer role.");
+
+        db.CustomerProfiles.Add(CustomerProfile.Create(user.Id, clock.GetUtcNow().UtcDateTime));
+        db.Wallets.Add(Wallet.Create(user.Id, clock.GetUtcNow().UtcDateTime));
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return new AccountCreatedResult(user.Id, user.Email!, user.FullName, "Customer");
+    }
+
+    public async Task<AccountCreatedResult> CreateAgentAsync(
+        CreateAgentRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateCommon(request.Email, request.PhoneNumber, request.FullName, request.Password);
+        if (string.IsNullOrWhiteSpace(request.TerminalCode))
+            throw new ArgumentException("Terminal code is required.", nameof(request.TerminalCode));
+
+        cancellationToken.ThrowIfCancellationRequested();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        var user = new ApplicationUser
+        {
+            UserName = request.Email.Trim(),
+            Email = request.Email.Trim(),
+            PhoneNumber = request.PhoneNumber.Trim(),
+            FullName = request.FullName.Trim(),
+            EmailConfirmed = false
+        };
+
+        var createResult = await userManager.CreateAsync(user, request.Password);
+        EnsureSuccess(createResult, "Agent creation failed.");
+
+        await EnsureRoleAsync(AgentRole);
+        var roleResult = await userManager.AddToRoleAsync(user, AgentRole);
+        EnsureSuccess(roleResult, "Could not assign the Agent role.");
+
+        db.AgentProfiles.Add(AgentProfile.Create(user.Id, request.TerminalCode, clock.GetUtcNow().UtcDateTime));
+        db.Wallets.Add(Wallet.Create(user.Id, clock.GetUtcNow().UtcDateTime));
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return new AccountCreatedResult(user.Id, user.Email!, user.FullName, "Agent");
+    }
+
+    public async Task UpgradeCustomerVerificationAsync(
+        string customerId,
+        VerificationLevel level,
+        CancellationToken cancellationToken = default)
+    {
+        if (!Enum.IsDefined(level))
+            throw new ArgumentOutOfRangeException(nameof(level));
+
+        var customer = await db.CustomerProfiles.SingleOrDefaultAsync(x => x.UserId == customerId, cancellationToken)
+            ?? throw new KeyNotFoundException($"Customer '{customerId}' was not found.");
+
+        if (level == VerificationLevel.Verified)
+            customer.UpgradeToVerified();
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<AccountSummaryDto?> GetAccountAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == userId, cancellationToken);
+        if (user is null) return null;
+
+        var customer = await db.CustomerProfiles.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.UserId == userId, cancellationToken);
+        var agentExists = await db.AgentProfiles.AsNoTracking().AnyAsync(x => x.UserId == userId, cancellationToken);
+
+        var accountType = customer is not null ? "Customer" : agentExists ? "Agent" : "User";
+        return new AccountSummaryDto(
+            user.Id,
+            user.Email ?? string.Empty,
+            user.FullName,
+            accountType,
+            customer?.VerificationLevel);
+    }
+
+    private async Task EnsureRoleAsync(string roleName)
+    {
+        if (await roleManager.RoleExistsAsync(roleName)) return;
+        var result = await roleManager.CreateAsync(new IdentityRole(roleName));
+        EnsureSuccess(result, $"Could not create role '{roleName}'.");
+    }
+
+    private static void ValidateCommon(string email, string phoneNumber, string fullName, string password)
+    {
+        if (string.IsNullOrWhiteSpace(email)) throw new ArgumentException("Email is required.", nameof(email));
+        if (string.IsNullOrWhiteSpace(phoneNumber)) throw new ArgumentException("Phone number is required.", nameof(phoneNumber));
+        if (string.IsNullOrWhiteSpace(fullName)) throw new ArgumentException("Full name is required.", nameof(fullName));
+        if (string.IsNullOrWhiteSpace(password)) throw new ArgumentException("Password is required.", nameof(password));
+    }
+
+    private static void EnsureSuccess(IdentityResult result, string message)
+    {
+        if (result.Succeeded) return;
+        var errors = string.Join("; ", result.Errors.Select(x => $"{x.Code}: {x.Description}"));
+        throw new InvalidOperationException($"{message} {errors}");
+    }
+}
