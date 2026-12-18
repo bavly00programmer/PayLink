@@ -83,5 +83,16 @@ services:
       mock-topupnet:
         condition: service_started
 
+  frontend:
+    image: paylink-frontend:${PAYLINK_IMAGE_TAG:-latest}
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3000:80"
+    depends_on:
+      api:
+        condition: service_started
+
 volumes:
   sqlserver-data:
