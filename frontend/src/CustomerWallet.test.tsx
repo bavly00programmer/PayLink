@@ -66,6 +66,9 @@ function mockCustomerWalletFetch(options: {
     if (url.endsWith('/wallet/ledger')) {
       return Promise.resolve(jsonResponse([...ledger]));
     }
+    if (url.endsWith('/billers')) {
+      return Promise.resolve(jsonResponse([]));
+    }
     if (url.endsWith('/wallet/top-ups') && init?.method === 'POST') {
       const parsed = JSON.parse(String(init.body)) as { amount: number; method: string };
       expect(parsed.method).toBe('SimulatedCard');

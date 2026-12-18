@@ -1,6 +1,7 @@
+import { BillerCatalogInquirySection } from '../components/BillerCatalogInquirySection';
 import { CustomerWalletSection } from '../components/CustomerWalletSection';
 
-/** Customer Role Workspace landing view with wallet overview, ledger, and top-up. */
+/** Customer Role Workspace landing view with wallet overview, ledger, top-up, and biller inquiry. */
 export function CustomerWorkspacePage() {
   return (
     <div className="space-y-6">
@@ -12,19 +13,24 @@ export function CustomerWorkspacePage() {
       </section>
 
       <CustomerWalletSection />
+      <BillerCatalogInquirySection />
     </div>
   );
 }
 
-/** Agent Role Workspace landing view (expanded in subsequent issues). */
+/** Agent Role Workspace landing view with Biller Catalog browsing and Bill Inquiry. */
 export function AgentWorkspacePage() {
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-      <h1 className="text-xl font-semibold text-slate-900">Agent Workspace</h1>
-      <p className="mt-1 text-sm text-slate-600">
-        Perform customer cash top-ups and pay bills on behalf of walk-in customers.
-      </p>
-    </section>
+    <div className="space-y-6">
+      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h1 className="text-xl font-semibold text-slate-900">Agent Workspace</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Perform customer cash top-ups and pay bills on behalf of walk-in customers.
+        </p>
+      </section>
+
+      <BillerCatalogInquirySection />
+    </div>
   );
 }
 
