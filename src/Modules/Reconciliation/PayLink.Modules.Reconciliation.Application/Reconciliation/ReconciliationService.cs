@@ -16,11 +16,69 @@ public interface ISettlementReportRepository
     Task<SettlementReport?> FindAsync(Guid id, CancellationToken cancellationToken = default);
 }
 
+public interface ISettlementJobRepository
+{
+    Task AddAsync(SettlementJob job, CancellationToken cancellationToken = default);
+    Task<SettlementJob?> FindAsync(Guid id, CancellationToken cancellationToken = default);
+    Task SaveAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Guid>> PendingAsync(CancellationToken cancellationToken = default);
+}
+
+public sealed record SettlementJobDto(Guid Id, string Status, Guid? ReportId, string? Error);
+
+public sealed class SettlementSubmissionService(ISettlementJobRepository jobs,
+    PayLink.BuildingBlocks.Contracts.IIntegrationEventPublisher events, TimeProvider clock)
+{
+    public async Task<SettlementJobDto> SubmitAsync(int serviceId, DateOnly date, string fileName, string csv,
+        CancellationToken cancellationToken = default)
+    {
+        var job = SettlementJob.Create(serviceId, date, fileName, csv, clock.GetUtcNow());
+        await jobs.AddAsync(job, cancellationToken);
+        await events.PublishAsync(new PayLink.BuildingBlocks.Contracts.SettlementFileSubmittedIntegrationEvent(job.Id, clock.GetUtcNow()), cancellationToken);
+        return ToDto(job);
+    }
+
+    public async Task<SettlementJobDto?> GetAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var job = await jobs.FindAsync(id, cancellationToken);
+        return job is null ? null : ToDto(job);
+    }
+
+    private static SettlementJobDto ToDto(SettlementJob job) => new(job.Id, job.Status.ToString(), job.ReportId, job.Error);
+}
+
+public sealed class SettlementJobProcessor(ISettlementJobRepository jobs, ISettlementReportRepository reports,
+    ReconciliationService reconciliation)
+{
+    public async Task ProcessAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var job = await jobs.FindAsync(id, cancellationToken);
+        if (job is null || job.Status != SettlementJobStatus.Pending) return;
+        // A report with the job ID makes a restart after report persistence safe.
+        if (await reports.FindAsync(id, cancellationToken) is null)
+        {
+            try
+            {
+                await reconciliation.ReconcileAsync(job.BillerServiceId, job.SettlementDate, job.FileName,
+                    job.CsvContent, cancellationToken, id);
+            }
+            catch (Exception ex) when (ex is ArgumentException or FormatException)
+            {
+                job.Fail();
+                await jobs.SaveAsync(cancellationToken);
+                return;
+            }
+        }
+        job.Complete(id);
+        await jobs.SaveAsync(cancellationToken);
+    }
+}
+
 public sealed class ReconciliationService(IReconciliationPaymentReader payments,
     ISettlementReportRepository reports, TimeProvider clock)
 {
     public async Task<SettlementReportDto> ReconcileAsync(int billerServiceId, DateOnly settlementDate,
-        string fileName, string csv, CancellationToken cancellationToken = default)
+        string fileName, string csv, CancellationToken cancellationToken = default, Guid? reportId = null)
     {
         if (billerServiceId <= 0) throw new ArgumentOutOfRangeException(nameof(billerServiceId));
         if (string.IsNullOrWhiteSpace(csv)) throw new ArgumentException("Settlement CSV content is required.", nameof(csv));
@@ -60,7 +118,7 @@ public sealed class ReconciliationService(IReconciliationPaymentReader payments,
             discrepancies.Add(SettlementDiscrepancy.Create(payment.Reference, null, payment.TotalAmount, "MissingSettlementRecord", payment.Status));
 
         var report = SettlementReport.Create(billerServiceId, settlementDate, fileName, clock.GetUtcNow(),
-            entries.Count, matched, entries.Sum(x => x.Amount), discrepancies);
+            entries.Count, matched, entries.Sum(x => x.Amount), discrepancies, reportId);
         await reports.AddAsync(report, cancellationToken);
         return ToDto(report);
     }

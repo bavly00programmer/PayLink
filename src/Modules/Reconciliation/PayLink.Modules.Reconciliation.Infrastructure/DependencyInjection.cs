@@ -17,6 +17,10 @@ public static class DependencyInjection
         }));
         services.AddScoped<ISettlementReportRepository, EfSettlementReportRepository>();
         services.AddScoped<ReconciliationService>();
+        services.AddScoped<ISettlementJobRepository, EfSettlementJobRepository>();
+        services.AddScoped<SettlementSubmissionService>();
+        services.AddScoped<SettlementJobProcessor>();
+        if (configuration.GetValue<bool>("Workers:Enabled")) services.AddHostedService<SettlementObserver>();
 
         return services;
     }

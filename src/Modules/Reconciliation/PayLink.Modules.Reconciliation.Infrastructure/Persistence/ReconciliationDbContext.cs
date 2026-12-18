@@ -7,10 +7,22 @@ public sealed class ReconciliationDbContext(DbContextOptions<ReconciliationDbCon
 {
     public DbSet<SettlementReport> Reports => Set<SettlementReport>();
     public DbSet<SettlementDiscrepancy> Discrepancies => Set<SettlementDiscrepancy>();
+    public DbSet<SettlementJob> Jobs => Set<SettlementJob>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema("reconciliation");
+        modelBuilder.Entity<SettlementJob>(entity =>
+        {
+            entity.ToTable("settlement_jobs");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.FileName).HasMaxLength(260).IsRequired();
+            entity.Property(x => x.CsvContent).IsRequired();
+            entity.Property(x => x.Error).HasMaxLength(256);
+            entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+            entity.Property(x => x.SettlementDate).HasConversion(v => v.ToDateTime(TimeOnly.MinValue), v => DateOnly.FromDateTime(v)).HasColumnType("date");
+            entity.HasIndex(x => x.Status);
+        });
         modelBuilder.Entity<SettlementReport>(entity =>
         {
             entity.ToTable("settlement_reports");

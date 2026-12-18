@@ -11,6 +11,21 @@ public sealed class ReconciliationDbContextModelSnapshot : ModelSnapshot
     {
         modelBuilder.HasDefaultSchema("reconciliation").HasAnnotation("ProductVersion", "10.0.16");
         SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+        modelBuilder.Entity("PayLink.Modules.Reconciliation.Domain.Reconciliation.SettlementJob", entity =>
+        {
+            entity.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+            entity.Property<int>("BillerServiceId").HasColumnType("int");
+            entity.Property<string>("CsvContent").IsRequired().HasColumnType("nvarchar(max)");
+            entity.Property<string>("Error").HasMaxLength(256).HasColumnType("nvarchar(256)");
+            entity.Property<string>("FileName").IsRequired().HasMaxLength(260).HasColumnType("nvarchar(260)");
+            entity.Property<Guid?>("ReportId").HasColumnType("uniqueidentifier");
+            entity.Property<DateTime>("SettlementDate").HasColumnType("date");
+            entity.Property<string>("Status").IsRequired().HasMaxLength(32).HasColumnType("nvarchar(32)");
+            entity.Property<DateTimeOffset>("SubmittedAtUtc").HasColumnType("datetimeoffset");
+            entity.HasKey("Id");
+            entity.HasIndex("Status");
+            entity.ToTable("settlement_jobs", "reconciliation");
+        });
         modelBuilder.Entity("PayLink.Modules.Reconciliation.Domain.Reconciliation.SettlementReport", entity =>
         {
             entity.Property<Guid>("Id").HasColumnType("uniqueidentifier");

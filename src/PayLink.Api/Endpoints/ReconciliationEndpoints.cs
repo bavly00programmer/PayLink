@@ -12,6 +12,30 @@ public static class ReconciliationEndpoints
 {
     public static IEndpointRouteBuilder MapPayLinkReconciliation(this IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapPost("/admin/reconciliation/jobs", async (ReconcileSettlementRequest request,
+            ClaimsPrincipal user, SettlementSubmissionService service, IAuditLogger audit,
+            TimeProvider clock, CancellationToken cancellationToken) =>
+        {
+            try
+            {
+                var job = await service.SubmitAsync(request.BillerServiceId, request.SettlementDate,
+                    request.FileName, request.CsvContent, cancellationToken);
+                var actor = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub")
+                    ?? user.Identity?.Name ?? "admin";
+                await audit.LogAsync(new AuditEntry(actor, "SettlementSubmitted", "SettlementJob",
+                    job.Id.ToString(), clock.GetUtcNow(), $"BillerServiceId={request.BillerServiceId};SettlementDate={request.SettlementDate}"), cancellationToken);
+                return Results.Accepted($"/admin/reconciliation/jobs/{job.Id}", job);
+            }
+            catch (ArgumentException ex) { return Results.BadRequest(new { message = ex.Message }); }
+        }).WithName("SubmitSettlementJob").RequireAuthorization(policy => policy.RequireRole("Admin"));
+
+        endpoints.MapGet("/admin/reconciliation/jobs/{id:guid}", async (Guid id,
+            SettlementSubmissionService service, CancellationToken cancellationToken) =>
+        {
+            var job = await service.GetAsync(id, cancellationToken);
+            return job is null ? Results.NotFound() : Results.Ok(job);
+        }).WithName("GetSettlementJob").RequireAuthorization(policy => policy.RequireRole("Admin"));
+
         endpoints.MapPost("/admin/reconciliation/reports", async (
             ReconcileSettlementRequest request,
             ClaimsPrincipal user,
