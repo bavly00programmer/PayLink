@@ -36,7 +36,7 @@ public sealed class InitialReconciliation : Migration
         {
             table.PrimaryKey("PK_settlement_discrepancies", x => x.Id);
             table.ForeignKey("FK_settlement_discrepancies_settlement_reports_ReportId", x => x.ReportId,
-                "reconciliation", "settlement_reports", "Id", onDelete: ReferentialAction.Cascade);
+                principalTable: "settlement_reports", principalColumn: "Id", principalSchema: "reconciliation", onDelete: ReferentialAction.Cascade);
         });
         migrationBuilder.CreateIndex("IX_settlement_discrepancies_ReportId", "settlement_discrepancies", "ReportId", schema: "reconciliation");
         migrationBuilder.CreateIndex("IX_settlement_reports_BillerServiceId_SettlementDate", "settlement_reports", new[] { "BillerServiceId", "SettlementDate" }, schema: "reconciliation");

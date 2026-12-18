@@ -18,7 +18,8 @@ public static class DependencyInjection
             {
                 sql.MigrationsAssembly(typeof(DependencyInjection).Assembly.FullName);
                 sql.MigrationsHistoryTable("__EFMigrationsHistory", "billercatalog");
-            }));
+            })
+            .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning)));
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IBillerCatalogRepository, EfBillerCatalogRepository>();

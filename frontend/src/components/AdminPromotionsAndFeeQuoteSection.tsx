@@ -130,7 +130,7 @@ export function AdminPromotionsAndFeeQuoteSection() {
   });
 
   const quoteMutation = useMutation({
-    mutationFn: fetchFeeQuote,
+    mutationFn: (request: Parameters<typeof fetchFeeQuote>[0]) => fetchFeeQuote(request),
     onSuccess: (quote) => {
       setQuoteError(null);
       setQuoteResult(quote);

@@ -172,7 +172,11 @@ export function AgentPaymentHistorySection() {
 
       {selectedPayment && (
         <div className="mt-4">
-          <PaymentReceiptCard payment={selectedPayment} />
+          <PaymentReceiptCard
+            payment={selectedPayment}
+            isPolling={false}
+            onStartNewPayment={() => {}}
+          />
         </div>
       )}
     </section>
