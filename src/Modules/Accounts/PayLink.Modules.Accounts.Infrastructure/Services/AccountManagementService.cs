@@ -164,6 +164,34 @@ public sealed class AccountManagementService(
             customer?.VerificationLevel);
     }
 
+    public async Task<AccountSummaryDto?> LookupCustomerAsync(string query, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+            return null;
+
+        var trimmed = query.Trim();
+        var normalizedEmail = userManager.NormalizeEmail(trimmed);
+
+        var user = await db.Users.AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.Id == trimmed || (normalizedEmail != null && x.NormalizedEmail == normalizedEmail),
+                cancellationToken);
+        if (user is null)
+            return null;
+
+        var customer = await db.CustomerProfiles.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.UserId == user.Id, cancellationToken);
+        if (customer is null)
+            return null;
+
+        return new AccountSummaryDto(
+            user.Id,
+            user.Email ?? string.Empty,
+            user.FullName,
+            CustomerRole,
+            customer.VerificationLevel);
+    }
+
     private async Task EnsureRoleAsync(string roleName)
     {
         if (await roleManager.RoleExistsAsync(roleName)) return;

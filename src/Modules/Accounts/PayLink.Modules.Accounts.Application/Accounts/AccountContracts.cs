@@ -15,4 +15,5 @@ public interface IAccountManagementService
     Task BlockCustomerAsync(string customerId, CancellationToken cancellationToken = default);
     Task UnblockCustomerAsync(string customerId, CancellationToken cancellationToken = default);
     Task<AccountSummaryDto?> GetAccountAsync(string userId, CancellationToken cancellationToken = default);
+    Task<AccountSummaryDto?> LookupCustomerAsync(string query, CancellationToken cancellationToken = default);
 }

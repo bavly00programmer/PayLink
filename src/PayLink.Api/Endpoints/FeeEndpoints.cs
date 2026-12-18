@@ -96,6 +96,20 @@ public static class FeeEndpoints
         .WithName("DisableFeePromotion")
         .RequireAuthorization(policy => policy.RequireRole("Admin"));
 
+        endpoints.MapGet("/agents/commissions", async (
+            ClaimsPrincipal user,
+            IFeesAndCommissionsService fees,
+            CancellationToken cancellationToken) =>
+        {
+            var agentId = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub");
+            if (string.IsNullOrWhiteSpace(agentId))
+                return Results.Unauthorized();
+
+            return Results.Ok(await fees.GetAgentCommissionsAsync(agentId, cancellationToken));
+        })
+        .WithName("GetAgentCommissions")
+        .RequireAuthorization(policy => policy.RequireRole("Agent"));
+
         return endpoints;
     }
 

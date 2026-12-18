@@ -169,6 +169,20 @@ public static class AccountEndpoints
         .WithName("TopUpMyWallet")
         .RequireAuthorization();
 
+        endpoints.MapGet("/agents/customers/lookup", async (
+            string? query,
+            IAccountManagementService accounts,
+            CancellationToken cancellationToken) =>
+        {
+            if (string.IsNullOrWhiteSpace(query))
+                return Results.BadRequest(new { message = "Customer email or ID is required." });
+
+            var customer = await accounts.LookupCustomerAsync(query, cancellationToken);
+            return customer is null ? Results.NotFound() : Results.Ok(customer);
+        })
+        .WithName("LookupCustomerForAgent")
+        .RequireAuthorization(policy => policy.RequireRole("Agent"));
+
         endpoints.MapPost("/agents/wallet-top-ups", async (
             AgentCashTopUpRequest request,
             ClaimsPrincipal user,

@@ -18,6 +18,7 @@ import {
   paymentKeys,
   type PaymentResponse,
 } from '../api/payments';
+import { agentKeys } from '../api/agents';
 import { walletKeys } from '../api/wallet';
 import { useAuth } from '../auth/useAuth';
 import { PaymentReceiptCard } from './PaymentReceiptCard';
@@ -94,8 +95,14 @@ function generateIdempotencyKey(): string {
   });
 }
 
+interface BillerCatalogInquirySectionProps {
+  selectedCustomerId?: string | null;
+}
+
 /** Biller Catalog browser, dynamic Customer Input form, live Bill Inquiry, and idempotent payment panel. */
-export function BillerCatalogInquirySection() {
+export function BillerCatalogInquirySection({
+  selectedCustomerId,
+}: BillerCatalogInquirySectionProps = {}) {
   const { account } = useAuth();
   const queryClient = useQueryClient();
   const isAgent = account?.accountType === 'Agent';
@@ -113,6 +120,13 @@ export function BillerCatalogInquirySection() {
   const [activePayment, setActivePayment] = useState<PaymentResponse | null>(null);
   const idempotencyKeyRef = useRef<string | null>(null);
   const refreshedPaymentRefs = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!isAgent || selectedCustomerId === undefined) return;
+    setAgentCustomerId(selectedCustomerId ?? '');
+    idempotencyKeyRef.current = null;
+    setPaymentError(null);
+  }, [isAgent, selectedCustomerId]);
 
   const billersQuery = useQuery({
     queryKey: billerCatalogKeys.activeBillers,
@@ -172,6 +186,7 @@ export function BillerCatalogInquirySection() {
       void queryClient.invalidateQueries({ queryKey: walletKeys.balance });
       void queryClient.invalidateQueries({ queryKey: walletKeys.ledger });
       void queryClient.invalidateQueries({ queryKey: paymentKeys.list });
+      void queryClient.invalidateQueries({ queryKey: agentKeys.commissions });
     },
     [queryClient],
   );

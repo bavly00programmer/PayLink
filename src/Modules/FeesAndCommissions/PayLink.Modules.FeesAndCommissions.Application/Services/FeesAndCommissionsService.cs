@@ -80,6 +80,15 @@ public sealed class FeesAndCommissionsService(
         return ToResult(commission);
     }
 
+    public async Task<IReadOnlyList<AgentCommissionResult>> GetAgentCommissionsAsync(string agentId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(agentId))
+            throw new ArgumentException("Agent ID is required.", nameof(agentId));
+
+        var items = await commissions.GetByAgentIdAsync(agentId.Trim(), cancellationToken);
+        return items.Select(ToResult).ToArray();
+    }
+
     private static FeeCategory ToDomain(FeeServiceCategory category) => category switch
     {
         FeeServiceCategory.Electricity => FeeCategory.Electricity,

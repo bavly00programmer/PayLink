@@ -1,3 +1,7 @@
+import { useState } from 'react';
+import type { AccountSummary } from '../api/auth';
+import { AgentCustomerLookupSection } from '../components/AgentCustomerLookupSection';
+import { AgentPaymentHistorySection } from '../components/AgentPaymentHistorySection';
 import { BillerCatalogInquirySection } from '../components/BillerCatalogInquirySection';
 import { CustomerPaymentHistorySection } from '../components/CustomerPaymentHistorySection';
 import { CustomerWalletSection } from '../components/CustomerWalletSection';
@@ -20,8 +24,10 @@ export function CustomerWorkspacePage() {
   );
 }
 
-/** Agent Role Workspace landing view with Biller Catalog browsing and Bill Inquiry. */
+/** Agent Role Workspace landing view with customer lookup, cash top-up, and pay-on-behalf. */
 export function AgentWorkspacePage() {
+  const [selectedCustomer, setSelectedCustomer] = useState<AccountSummary | null>(null);
+
   return (
     <div className="space-y-6">
       <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -31,7 +37,14 @@ export function AgentWorkspacePage() {
         </p>
       </section>
 
-      <BillerCatalogInquirySection />
+      <AgentCustomerLookupSection
+        selectedCustomer={selectedCustomer}
+        onSelectCustomer={setSelectedCustomer}
+      />
+
+      <BillerCatalogInquirySection selectedCustomerId={selectedCustomer?.userId ?? null} />
+
+      <AgentPaymentHistorySection />
     </div>
   );
 }
