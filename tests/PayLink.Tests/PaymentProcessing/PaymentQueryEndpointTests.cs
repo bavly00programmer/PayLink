@@ -11,7 +11,7 @@ public sealed class PaymentQueryEndpointTests : IClassFixture<PaymentApiFactory>
     public PaymentQueryEndpointTests(PaymentApiFactory factory)
     {
         factory.EnsureDatabase();
-        _client = factory.CreateClient();
+        _client = factory.CreateAgentClient();
     }
 
     private async Task<PaymentResponse> CreatePaymentAsync(decimal amount)

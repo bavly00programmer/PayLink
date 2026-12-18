@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
@@ -58,7 +59,22 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<ICustomerRiskProfileProvider>();
             services.AddScoped<IWalletGateway, SimulatedWalletGateway>();
             services.AddScoped<ICustomerRiskProfileProvider, SimulatedRiskProfileProvider>();
+
+            services.AddAuthentication(options =>
+                {
+                    options.DefaultAuthenticateScheme = "Test";
+                    options.DefaultChallengeScheme = "Test";
+                })
+                .AddScheme<AuthenticationSchemeOptions, PaymentAuthTestHandler>("Test", _ => { });
         });
+    }
+
+    public HttpClient CreateAgentClient(string agentId = "test-agent")
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Role", "Agent");
+        client.DefaultRequestHeaders.Add("X-Test-UserId", agentId);
+        return client;
     }
 
     public void EnsureDatabase()
@@ -92,7 +108,7 @@ public sealed class PaymentEndpointTests : IClassFixture<PaymentApiFactory>
     {
         _factory = factory;
         factory.EnsureDatabase();
-        _client = factory.CreateClient();
+        _client = factory.CreateAgentClient();
     }
 
     private Task<HttpResponseMessage> PostAsync(string customerId, decimal amount, string? idempotencyKey)
@@ -173,6 +189,8 @@ public sealed class PaymentEndpointTests : IClassFixture<PaymentApiFactory>
                 services.AddScoped<IBillerGateway>(_ => biller);
             }));
         using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Role", "Agent");
+        client.DefaultRequestHeaders.Add("X-Test-UserId", "test-agent");
 
         var request = new HttpRequestMessage(HttpMethod.Post, "/payments")
         {
@@ -216,6 +234,8 @@ public sealed class PaymentEndpointTests : IClassFixture<PaymentApiFactory>
         var now = DateTimeOffset.UtcNow;
 
         using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Role", "Agent");
+        client.DefaultRequestHeaders.Add("X-Test-UserId", "test-agent");
 
         // Service 4 is NETCO_BILL (Internet): > 200m has 4.00m fee when no promotion is active.
         var regularRequest = new HttpRequestMessage(HttpMethod.Post, "/payments")

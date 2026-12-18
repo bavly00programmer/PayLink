@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   billerCatalogKeys,
   fetchActiveBillers,
@@ -10,6 +10,17 @@ import {
   type CustomerInputMap,
   type RequiredInputField,
 } from '../api/billers';
+import { ApiError } from '../api/client';
+import {
+  fetchPaymentByReference,
+  initiatePayment,
+  isPendingPaymentStatus,
+  paymentKeys,
+  type PaymentResponse,
+} from '../api/payments';
+import { walletKeys } from '../api/wallet';
+import { useAuth } from '../auth/useAuth';
+import { PaymentReceiptCard } from './PaymentReceiptCard';
 
 function resolveInputType(dataType: string): 'text' | 'number' | 'tel' | 'email' | 'date' {
   switch (dataType.trim().toLowerCase()) {
@@ -72,14 +83,36 @@ function formatEgp(amount: number): string {
   return `EGP ${amount.toFixed(2)}`;
 }
 
-/** Biller Catalog browser, dynamic Customer Input form, and live Bill Inquiry panel. */
+function generateIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+/** Biller Catalog browser, dynamic Customer Input form, live Bill Inquiry, and idempotent payment panel. */
 export function BillerCatalogInquirySection() {
+  const { account } = useAuth();
+  const queryClient = useQueryClient();
+  const isAgent = account?.accountType === 'Agent';
+
   const [selectedBillerCode, setSelectedBillerCode] = useState<string>('');
   const [selectedServiceId, setSelectedServiceId] = useState<number | null>(null);
   const [customerInput, setCustomerInput] = useState<CustomerInputMap>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [inquiryError, setInquiryError] = useState<string | null>(null);
   const [inquiryResult, setInquiryResult] = useState<BillInquiryResult | null>(null);
+
+  const [directBillAmount, setDirectBillAmount] = useState<string>('');
+  const [agentCustomerId, setAgentCustomerId] = useState<string>('');
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [activePayment, setActivePayment] = useState<PaymentResponse | null>(null);
+  const idempotencyKeyRef = useRef<string | null>(null);
+  const refreshedPaymentRefs = useRef<Set<string>>(new Set());
 
   const billersQuery = useQuery({
     queryKey: billerCatalogKeys.activeBillers,
@@ -122,6 +155,8 @@ export function BillerCatalogInquirySection() {
       if (variables.billerServiceId !== effectiveServiceIdRef.current) return;
       setInquiryResult(result);
       setInquiryError(null);
+      setDirectBillAmount('');
+      idempotencyKeyRef.current = null;
     },
     onError: (error, variables) => {
       if (variables.billerServiceId !== effectiveServiceIdRef.current) return;
@@ -130,12 +165,82 @@ export function BillerCatalogInquirySection() {
     },
   });
 
+  const invalidateWalletForPayment = useCallback(
+    (reference: string) => {
+      if (refreshedPaymentRefs.current.has(reference)) return;
+      refreshedPaymentRefs.current.add(reference);
+      void queryClient.invalidateQueries({ queryKey: walletKeys.balance });
+      void queryClient.invalidateQueries({ queryKey: walletKeys.ledger });
+    },
+    [queryClient],
+  );
+
+  function isRetryablePaymentError(error: unknown): boolean {
+    if (!(error instanceof ApiError)) return true;
+    return error.status === 408 || error.status === 504 || error.status >= 500;
+  }
+
+  const paymentMutation = useMutation({
+    mutationFn: ({
+      request,
+      idempotencyKey,
+    }: {
+      request: Parameters<typeof initiatePayment>[0];
+      idempotencyKey: string;
+    }) => initiatePayment(request, idempotencyKey),
+    onSuccess: (payment) => {
+      idempotencyKeyRef.current = null;
+      setActivePayment(payment);
+      setPaymentError(null);
+      if (!isPendingPaymentStatus(payment.status)) {
+        invalidateWalletForPayment(payment.reference);
+      }
+    },
+    onError: (error) => {
+      if (!isRetryablePaymentError(error)) {
+        idempotencyKeyRef.current = null;
+      }
+      setPaymentError(error instanceof Error ? error.message : 'Unable to initiate payment.');
+    },
+  });
+
+  const pollingEnabled = Boolean(activePayment && isPendingPaymentStatus(activePayment.status));
+  const pollingQuery = useQuery({
+    queryKey: paymentKeys.byReference(activePayment?.reference ?? ''),
+    queryFn: ({ signal }) => fetchPaymentByReference(activePayment!.reference, signal),
+    enabled: pollingEnabled,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status ?? activePayment?.status;
+      return status && isPendingPaymentStatus(status) ? 1500 : false;
+    },
+  });
+
+  const displayedPayment = pollingQuery.data ?? activePayment;
+  const isPolling = Boolean(displayedPayment && isPendingPaymentStatus(displayedPayment.status));
+
+  useEffect(() => {
+    if (!pollingQuery.data) return;
+    if (!isPendingPaymentStatus(pollingQuery.data.status)) {
+      setActivePayment(pollingQuery.data);
+      invalidateWalletForPayment(pollingQuery.data.reference);
+    }
+  }, [pollingQuery.data, invalidateWalletForPayment]);
+
+  function resetPaymentState() {
+    idempotencyKeyRef.current = null;
+    setPaymentError(null);
+    setActivePayment(null);
+    paymentMutation.reset();
+  }
+
   function resetFormState() {
     setCustomerInput({});
     setFieldErrors({});
     setInquiryError(null);
     setInquiryResult(null);
+    setDirectBillAmount('');
     inquiryMutation.reset();
+    resetPaymentState();
   }
 
   function handleBillerChange(billerCode: string) {
@@ -152,6 +257,8 @@ export function BillerCatalogInquirySection() {
 
   function handleFieldChange(fieldName: string, value: string) {
     setCustomerInput((prev) => ({ ...prev, [fieldName]: value }));
+    idempotencyKeyRef.current = null;
+    setPaymentError(null);
     if (fieldErrors[fieldName]) {
       setFieldErrors((prev) => {
         const next = { ...prev };
@@ -159,6 +266,63 @@ export function BillerCatalogInquirySection() {
         return next;
       });
     }
+  }
+
+  function buildSanitizedInput(fields: RequiredInputField[]): CustomerInputMap {
+    const sanitized: CustomerInputMap = {};
+    for (const field of fields) {
+      const value = (customerInput[field.fieldName] ?? '').trim();
+      if (value) {
+        sanitized[field.fieldName] = value;
+      }
+    }
+    return sanitized;
+  }
+
+  function handlePayBill() {
+    if (!effectiveService) return;
+    setPaymentError(null);
+
+    const targetCustomerId = isAgent ? agentCustomerId.trim() : (account?.userId ?? '').trim();
+    if (!targetCustomerId) {
+      setPaymentError('Customer ID is required to submit a payment.');
+      return;
+    }
+
+    const errors = validateCustomerInputs(effectiveService.requiredInputFields, customerInput);
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      return;
+    }
+
+    const parsedDirectAmount = directBillAmount.trim() ? Number(directBillAmount) : null;
+    const billAmount = parsedDirectAmount ?? inquiryResult?.billAmount ?? null;
+    if (
+      billAmount === null ||
+      !Number.isFinite(billAmount) ||
+      billAmount <= 0 ||
+      billAmount < effectiveService.minAmount ||
+      billAmount > effectiveService.maxAmount
+    ) {
+      setPaymentError(
+        `Bill amount must be between ${formatEgp(effectiveService.minAmount)} and ${formatEgp(effectiveService.maxAmount)}.`,
+      );
+      return;
+    }
+
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = generateIdempotencyKey();
+    }
+
+    paymentMutation.mutate({
+      idempotencyKey: idempotencyKeyRef.current,
+      request: {
+        customerId: targetCustomerId,
+        billerServiceId: effectiveService.serviceId,
+        billAmount,
+        customerInput: buildSanitizedInput(effectiveService.requiredInputFields),
+      },
+    });
   }
 
   function handleInquirySubmit(event: FormEvent<HTMLFormElement>) {
@@ -174,17 +338,9 @@ export function BillerCatalogInquirySection() {
       return;
     }
 
-    const sanitizedInput: CustomerInputMap = {};
-    for (const field of effectiveService.requiredInputFields) {
-      const value = (customerInput[field.fieldName] ?? '').trim();
-      if (value) {
-        sanitizedInput[field.fieldName] = value;
-      }
-    }
-
     inquiryMutation.mutate({
       billerServiceId: effectiveService.serviceId,
-      customerInput: sanitizedInput,
+      customerInput: buildSanitizedInput(effectiveService.requiredInputFields),
     });
   }
 
@@ -314,7 +470,54 @@ export function BillerCatalogInquirySection() {
             )}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="grid gap-4 sm:grid-cols-2">
+            {isAgent && (
+              <div className="sm:col-span-2">
+                <label htmlFor="agent-customer-id" className="block text-sm font-medium text-slate-700">
+                  Customer ID
+                </label>
+                <input
+                  id="agent-customer-id"
+                  type="text"
+                  value={agentCustomerId}
+                  onChange={(e) => {
+                    setAgentCustomerId(e.target.value);
+                    idempotencyKeyRef.current = null;
+                    setPaymentError(null);
+                  }}
+                  placeholder="Enter customer user ID"
+                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-slate-500 focus:outline-none"
+                />
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="direct-bill-amount" className="block text-sm font-medium text-slate-700">
+                Direct Bill Amount (EGP, optional for variable services)
+              </label>
+              <input
+                id="direct-bill-amount"
+                type="number"
+                step="0.01"
+                min={effectiveService.minAmount}
+                max={effectiveService.maxAmount}
+                value={directBillAmount}
+                onChange={(e) => {
+                  setDirectBillAmount(e.target.value);
+                  idempotencyKeyRef.current = null;
+                  setPaymentError(null);
+                }}
+                placeholder={
+                  inquiryResult
+                    ? `Inquiry due: ${inquiryResult.billAmount.toFixed(2)}`
+                    : `${effectiveService.minAmount.toFixed(2)} – ${effectiveService.maxAmount.toFixed(2)}`
+                }
+                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-slate-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="submit"
               disabled={inquiryMutation.isPending}
@@ -322,7 +525,31 @@ export function BillerCatalogInquirySection() {
             >
               {inquiryMutation.isPending ? 'Running Bill Inquiry...' : 'Run Bill Inquiry'}
             </button>
+
+            {(inquiryResult !== null || directBillAmount.trim() !== '') && (
+              <button
+                type="button"
+                onClick={handlePayBill}
+                disabled={paymentMutation.isPending || isPolling}
+                className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {paymentMutation.isPending
+                  ? 'Submitting Payment...'
+                  : paymentError
+                    ? 'Retry Payment'
+                    : 'Pay Bill'}
+              </button>
+            )}
           </div>
+
+          {paymentError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-800"
+            >
+              {paymentError}
+            </div>
+          )}
 
           {inquiryError && (
             <div
@@ -366,6 +593,13 @@ export function BillerCatalogInquirySection() {
                 </div>
               </dl>
             </div>
+          )}
+          {displayedPayment && (
+            <PaymentReceiptCard
+              payment={displayedPayment}
+              isPolling={isPolling}
+              onStartNewPayment={resetPaymentState}
+            />
           )}
         </form>
       )}

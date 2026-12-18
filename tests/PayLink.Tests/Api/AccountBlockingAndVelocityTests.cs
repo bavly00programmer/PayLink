@@ -69,12 +69,13 @@ public sealed class AccountBlockingAndVelocityTests : IClassFixture<AccountBlock
             new AccountLoginRequest("blocked@paylink.test", "Pass!1234"));
         Assert.Equal(HttpStatusCode.Forbidden, blockedLoginResp.StatusCode);
 
+        using var customerClient = _factory.CreateRoleClient("Customer", customer.UserId);
         var blockedPayReq = new HttpRequestMessage(HttpMethod.Post, "/payments")
         {
             Content = JsonContent.Create(new InitiatePaymentRequest(customer.UserId, 1, 100m))
         };
         blockedPayReq.Headers.Add("Idempotency-Key", "block-pay-1");
-        using var blockedPayResp = await anonClient.SendAsync(blockedPayReq);
+        using var blockedPayResp = await customerClient.SendAsync(blockedPayReq);
         Assert.Equal(HttpStatusCode.OK, blockedPayResp.StatusCode);
         var blockedPay = await blockedPayResp.Content.ReadFromJsonAsync<PaymentResponse>();
         Assert.NotNull(blockedPay);
@@ -102,7 +103,7 @@ public sealed class AccountBlockingAndVelocityTests : IClassFixture<AccountBlock
             Content = JsonContent.Create(new InitiatePaymentRequest(customer.UserId, 1, 100m))
         };
         unblockedPayReq.Headers.Add("Idempotency-Key", "unblock-pay-1");
-        using var unblockedPayResp = await anonClient.SendAsync(unblockedPayReq);
+        using var unblockedPayResp = await customerClient.SendAsync(unblockedPayReq);
         Assert.Equal(HttpStatusCode.OK, unblockedPayResp.StatusCode);
         var unblockedPay = await unblockedPayResp.Content.ReadFromJsonAsync<PaymentResponse>();
         Assert.NotNull(unblockedPay);
@@ -123,6 +124,7 @@ public sealed class AccountBlockingAndVelocityTests : IClassFixture<AccountBlock
         Assert.NotNull(customer);
 
         await _factory.TopUpWalletAsync(customer.UserId, 2000m);
+        using var customerClient = _factory.CreateRoleClient("Customer", customer.UserId);
 
         for (var i = 1; i <= 5; i++)
         {
@@ -131,7 +133,7 @@ public sealed class AccountBlockingAndVelocityTests : IClassFixture<AccountBlock
                 Content = JsonContent.Create(new InitiatePaymentRequest(customer.UserId, 1, 20m))
             };
             req.Headers.Add("Idempotency-Key", $"vel-{i}");
-            using var resp = await client.SendAsync(req);
+            using var resp = await customerClient.SendAsync(req);
             Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
             var pay = await resp.Content.ReadFromJsonAsync<PaymentResponse>();
             Assert.NotNull(pay);
@@ -144,7 +146,7 @@ public sealed class AccountBlockingAndVelocityTests : IClassFixture<AccountBlock
             Content = JsonContent.Create(new InitiatePaymentRequest(customer.UserId, 1, 20m))
         };
         sixthReq.Headers.Add("Idempotency-Key", "vel-6");
-        using var sixthResp = await client.SendAsync(sixthReq);
+        using var sixthResp = await customerClient.SendAsync(sixthReq);
         Assert.Equal(HttpStatusCode.OK, sixthResp.StatusCode);
         var sixthPay = await sixthResp.Content.ReadFromJsonAsync<PaymentResponse>();
         Assert.NotNull(sixthPay);
@@ -163,7 +165,7 @@ public sealed class AccountBlockingAndVelocityTests : IClassFixture<AccountBlock
             Content = JsonContent.Create(new InitiatePaymentRequest(customer.UserId, 1, 20m))
         };
         seventhReq.Headers.Add("Idempotency-Key", "vel-7");
-        using var seventhResp = await client.SendAsync(seventhReq);
+        using var seventhResp = await customerClient.SendAsync(seventhReq);
         Assert.Equal(HttpStatusCode.OK, seventhResp.StatusCode);
         var seventhPay = await seventhResp.Content.ReadFromJsonAsync<PaymentResponse>();
         Assert.NotNull(seventhPay);
@@ -182,7 +184,7 @@ public sealed class AccountBlockingAndVelocityTests : IClassFixture<AccountBlock
             Content = JsonContent.Create(new InitiatePaymentRequest(customer.UserId, 1, 20m))
         };
         eighthReq.Headers.Add("Idempotency-Key", "vel-8");
-        using var eighthResp = await client.SendAsync(eighthReq);
+        using var eighthResp = await customerClient.SendAsync(eighthReq);
         Assert.Equal(HttpStatusCode.OK, eighthResp.StatusCode);
         var eighthPay = await eighthResp.Content.ReadFromJsonAsync<PaymentResponse>();
         Assert.NotNull(eighthPay);
