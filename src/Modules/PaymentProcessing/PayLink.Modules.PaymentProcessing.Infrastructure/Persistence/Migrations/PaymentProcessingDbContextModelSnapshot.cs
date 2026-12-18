@@ -49,6 +49,23 @@ namespace PayLink.Modules.PaymentProcessing.Infrastructure.Persistence.Migration
                     b.ToTable("payment_history", "paymentprocessing");
                 });
 
+            modelBuilder.Entity("PayLink.Modules.PaymentProcessing.Domain.Payments.RefundRequest", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<string>("ApprovalRationale").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<string>("ApprovedBy").HasMaxLength(450).HasColumnType("nvarchar(450)");
+                    b.Property<DateTimeOffset?>("ApprovedAtUtc").HasColumnType("datetimeoffset");
+                    b.Property<decimal>("Amount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<string>("CustomerId").IsRequired().HasMaxLength(450).HasColumnType("nvarchar(450)");
+                    b.Property<string>("DisputeReason").IsRequired().HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<string>("PaymentReference").IsRequired().HasMaxLength(64).HasColumnType("nvarchar(64)");
+                    b.Property<DateTimeOffset>("RequestedAtUtc").HasColumnType("datetimeoffset");
+                    b.Property<string>("Status").IsRequired().HasMaxLength(32).HasColumnType("nvarchar(32)");
+                    b.HasKey("Id");
+                    b.HasIndex("PaymentReference").IsUnique();
+                    b.ToTable("refund_requests", "paymentprocessing");
+                });
+
             modelBuilder.Entity("PayLink.Modules.PaymentProcessing.Infrastructure.Persistence.PaymentRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -68,6 +85,10 @@ namespace PayLink.Modules.PaymentProcessing.Infrastructure.Persistence.Migration
 
                     b.Property<bool>("PromotionApplied")
                         .HasColumnType("bit");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
 
                     b.Property<long>("CreatedAt")
                         .HasColumnType("bigint");

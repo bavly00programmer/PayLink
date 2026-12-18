@@ -35,6 +35,8 @@ app.MapPayLinkBillInquiries();
 app.MapPayLinkPayments();
 app.MapPayLinkFees();
 app.MapPayLinkCallbacks();
+app.MapPayLinkReconciliation();
+app.MapPayLinkFinancialAnalytics();
 app.Run();
 
 public partial class Program { }

@@ -15,7 +15,8 @@ public partial class Payment
         PaymentStatus status,
         IEnumerable<PaymentHistoryEntry> history,
         string? agentId = null,
-        bool promotionApplied = false)
+        bool promotionApplied = false,
+        string? failureReason = null)
     {
         var payment = new Payment
         {
@@ -26,7 +27,8 @@ public partial class Payment
             BillAmount = billAmount,
             FeeAmount = feeAmount,
             AgentId = agentId,
-            PromotionApplied = promotionApplied
+            PromotionApplied = promotionApplied,
+            FailureReason = failureReason
         };
 
         payment._state = StateFor(status);

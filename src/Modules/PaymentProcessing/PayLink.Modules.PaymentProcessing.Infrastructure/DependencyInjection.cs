@@ -20,9 +20,12 @@ public static class DependencyInjection
 
         services.AddScoped<IPaymentRepository, EfPaymentRepository>();
         services.AddScoped<IPaymentReader, EfPaymentRepository>();
+        services.AddScoped<IReconciliationPaymentReader, EfPaymentRepository>();
         services.AddScoped<IPaymentActivityReader, EfPaymentActivityReader>();
         services.AddScoped<IFraudScreening, FraudScreeningAdapter>();
         services.AddScoped<PaymentService>();
+        services.AddScoped<IRefundRequestRepository, EfRefundRequestRepository>();
+        services.AddScoped<RefundService>();
 
         // Temporary simulated adapters. TryAdd => a teammate's real registration (wallet / biller / risk profile) wins.
         services.TryAddScoped<IWalletGateway, SimulatedWalletGateway>();

@@ -63,6 +63,10 @@ The remaining modules follow the same per-module rule: `Application -> own Domai
 
 One SQL Server database is used initially. Each module owns its `DbContext`, schema, EF migrations, and tables. No module may use another module's context, repositories, internal entities, or infrastructure implementation. Cross-module references are identifiers or public contracts, not cross-schema EF navigation/FKs by default.
 
-## Delivery boundary and known gaps
+## Operational workflows
 
-This is an architecture foundation, not the payment product implementation. The in-process event bus is volatile and does not provide durable delivery or transaction coordination. Financial events require an outbox and idempotent consumers before production. Migration files and actual business entities/use cases are added with their corresponding features. Secrets are supplied through environment variables or user secrets, never committed.
+The Audit module persists append-only entries and SQL Server rejects audit updates/deletes. Wallet ledger writes add their audit record in the same SQL transaction. Reconciliation stores settlement reports and discrepancies, refund requests remain separate from the original payment lifecycle, and the API exposes administrator analytics. Endpoint contracts and the required settlement CSV format are documented in [`docs/operations/audit-reconciliation-refunds-analytics.md`](../operations/audit-reconciliation-refunds-analytics.md).
+
+## Production gaps
+
+The in-process event bus is volatile and does not provide durable delivery or transaction coordination. Notification and other integration events require an outbox and idempotent consumers before production. Secrets are supplied through environment variables or user secrets, never committed.

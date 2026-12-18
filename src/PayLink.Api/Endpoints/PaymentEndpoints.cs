@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using PayLink.BuildingBlocks.Contracts;
 using PayLink.Modules.PaymentProcessing.Application.Payments;
 using PayLink.Modules.PaymentProcessing.Domain.Payments;
@@ -12,6 +13,8 @@ public sealed record InitiatePaymentRequest(
     IReadOnlyDictionary<string, string>? CustomerInput = null);
 
 public sealed record PaymentHistoryItem(string Status, DateTimeOffset OccurredAt);
+public sealed record RefundRequestBody(decimal Amount, string DisputeReason);
+public sealed record ApproveRefundBody(string Rationale);
 
 public sealed record PaymentResponse(
     string Reference,
@@ -88,6 +91,44 @@ public static class PaymentEndpoints
         })
         .WithName("GetPayment")
         .AllowAnonymous();
+
+        endpoints.MapPost("/payments/{reference}/refund-requests", async (
+            string reference, RefundRequestBody request, ClaimsPrincipal user, RefundService refunds,
+            CancellationToken cancellationToken) =>
+        {
+            var customerId = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub");
+            if (customerId is null) return Results.Unauthorized();
+            try
+            {
+                var result = await refunds.RequestAsync(customerId, reference, request.Amount, request.DisputeReason, cancellationToken);
+                return Results.Created($"/support/refund-requests/{result.Id}", result);
+            }
+            catch (ArgumentException ex) { return Results.BadRequest(new { message = ex.Message }); }
+            catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
+        })
+        .WithName("RequestPaymentRefund")
+        .RequireAuthorization(policy => policy.RequireRole("Customer"));
+
+        endpoints.MapGet("/support/refund-requests", async (RefundService refunds, CancellationToken cancellationToken) =>
+            Results.Ok(await refunds.GetPendingAsync(cancellationToken)))
+            .WithName("GetPendingRefundRequests")
+            .RequireAuthorization(policy => policy.RequireRole("SupportEmployee"));
+
+        endpoints.MapPost("/support/refund-requests/{id:guid}/approve", async (
+            Guid id, ApproveRefundBody request, ClaimsPrincipal user, RefundService refunds, CancellationToken cancellationToken) =>
+        {
+            var supportId = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub");
+            if (supportId is null) return Results.Unauthorized();
+            try
+            {
+                var result = await refunds.ApproveAsync(id, supportId, request.Rationale, cancellationToken);
+                return result is null ? Results.NotFound() : Results.Ok(result);
+            }
+            catch (ArgumentException ex) { return Results.BadRequest(new { message = ex.Message }); }
+            catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
+        })
+        .WithName("ApproveRefundRequest")
+        .RequireAuthorization(policy => policy.RequireRole("SupportEmployee"));
 
         return endpoints;
     }

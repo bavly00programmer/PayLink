@@ -1,0 +1,31 @@
+using Microsoft.EntityFrameworkCore;
+using PayLink.Modules.PaymentProcessing.Application.Payments;
+using PayLink.Modules.PaymentProcessing.Domain.Payments;
+
+namespace PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
+
+public sealed class EfRefundRequestRepository(PaymentProcessingDbContext db) : IRefundRequestRepository
+{
+    public async Task AddAsync(RefundRequest request, CancellationToken cancellationToken = default)
+    {
+        db.RefundRequests.Add(request);
+        try { await db.SaveChangesAsync(cancellationToken); }
+        catch (DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            if (await db.RefundRequests.AnyAsync(x => x.PaymentReference == request.PaymentReference, cancellationToken))
+                throw new InvalidOperationException("A refund request already exists for this payment.");
+            throw;
+        }
+    }
+
+    public Task<RefundRequest?> FindAsync(Guid id, CancellationToken cancellationToken = default)
+        => db.RefundRequests.SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+    public async Task UpdateAsync(RefundRequest request, CancellationToken cancellationToken = default)
+        => _ = await db.SaveChangesAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<RefundRequest>> GetPendingAsync(CancellationToken cancellationToken = default)
+        => await db.RefundRequests.AsNoTracking().Where(x => x.Status == RefundRequestStatus.PendingApproval)
+            .OrderBy(x => x.RequestedAtUtc).ToArrayAsync(cancellationToken);
+}

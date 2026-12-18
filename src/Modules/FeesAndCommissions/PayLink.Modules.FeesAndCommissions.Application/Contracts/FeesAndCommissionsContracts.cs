@@ -38,6 +38,11 @@ public interface IAgentCommissionRepository
     Task UpdateAsync(AgentCommission commission, CancellationToken cancellationToken = default);
 }
 
+public interface IAgentCommissionAnalyticsReader
+{
+    Task<decimal> GetCreditedTotalAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken cancellationToken = default);
+}
+
 /// <summary>
 /// Credits the agent's wallet. Implementations must be idempotent by payment reference,
 /// because a process can stop after the credit succeeds but before its commission record is marked Credited.

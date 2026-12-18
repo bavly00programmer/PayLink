@@ -15,6 +15,8 @@ public interface IWalletGateway
     Task ReleaseAsync(string paymentReference, CancellationToken cancellationToken = default);
     Task CaptureAsync(string paymentReference, CancellationToken cancellationToken = default);
     Task CreditAgentCommissionAsync(string agentId, string paymentReference, decimal amount, CancellationToken cancellationToken = default);
+    Task CreditRefundAsync(string customerId, string refundRequestId, decimal amount, CancellationToken cancellationToken = default)
+        => Task.FromException(new NotSupportedException("Refund credits are not supported by this wallet adapter."));
 }
 
 public enum BillerOutcome

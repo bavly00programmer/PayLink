@@ -23,6 +23,10 @@ public sealed record PaymentFailedIntegrationEvent(
     string FailureReason,
     DateTimeOffset OccurredAt) : IIntegrationEvent;
 
+public sealed record RefundCreditedIntegrationEvent(
+    string RefundRequestId, string PaymentReference, string CustomerId, int BillerServiceId,
+    decimal Amount, DateTimeOffset OccurredAt) : IIntegrationEvent;
+
 public interface IFeeCalculator
 {
     ValueTask<decimal> CalculateFeeAsync(int billerServiceId, decimal billAmount, CancellationToken cancellationToken = default);
