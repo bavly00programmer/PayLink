@@ -12,5 +12,7 @@ public interface IAccountManagementService
     Task<AccountCreatedResult> RegisterCustomerAsync(RegisterCustomerRequest request, CancellationToken cancellationToken = default);
     Task<AccountCreatedResult> CreateAgentAsync(CreateAgentRequest request, CancellationToken cancellationToken = default);
     Task UpgradeCustomerVerificationAsync(string customerId, VerificationLevel level, CancellationToken cancellationToken = default);
+    Task BlockCustomerAsync(string customerId, CancellationToken cancellationToken = default);
+    Task UnblockCustomerAsync(string customerId, CancellationToken cancellationToken = default);
     Task<AccountSummaryDto?> GetAccountAsync(string userId, CancellationToken cancellationToken = default);
 }

@@ -35,14 +35,16 @@ public sealed class AgentCommission
         decimal serviceFee,
         AgentPaymentOutcome outcome,
         bool promotionApplied,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        decimal commissionPercentage = 0.40m)
     {
         if (string.IsNullOrWhiteSpace(paymentReference)) throw new ArgumentException("Payment reference is required.", nameof(paymentReference));
         if (string.IsNullOrWhiteSpace(agentId)) throw new ArgumentException("Agent ID is required.", nameof(agentId));
         if (serviceFee < 0) throw new ArgumentOutOfRangeException(nameof(serviceFee));
+        if (commissionPercentage < 0) throw new ArgumentOutOfRangeException(nameof(commissionPercentage));
 
         var amount = outcome == AgentPaymentOutcome.Completed && !promotionApplied && serviceFee > 0
-            ? decimal.Round(serviceFee * 0.40m, 2, MidpointRounding.AwayFromZero)
+            ? decimal.Round(serviceFee * commissionPercentage, 2, MidpointRounding.AwayFromZero)
             : 0m;
         var status = amount > 0 ? CommissionStatus.PendingCredit
             : outcome == AgentPaymentOutcome.Unknown ? CommissionStatus.AwaitingOutcome
@@ -65,10 +67,10 @@ public sealed class AgentCommission
         };
     }
 
-    public void Reassess(AgentPaymentOutcome outcome, bool promotionApplied, DateTimeOffset now)
+    public void Reassess(AgentPaymentOutcome outcome, bool promotionApplied, DateTimeOffset now, decimal commissionPercentage = 0.40m)
     {
         if (Status is CommissionStatus.Credited or CommissionStatus.NotEligible) return;
-        var reassessed = Assess(PaymentReference, AgentId, ServiceFee, outcome, promotionApplied, now);
+        var reassessed = Assess(PaymentReference, AgentId, ServiceFee, outcome, promotionApplied, now, commissionPercentage);
         Amount = reassessed.Amount;
         Status = reassessed.Status;
         DecisionReason = reassessed.DecisionReason;

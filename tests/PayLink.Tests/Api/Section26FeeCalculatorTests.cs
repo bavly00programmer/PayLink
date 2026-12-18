@@ -155,6 +155,48 @@ public sealed class Section26FeeCalculatorTests
         Assert.IsType<DefaultFeeCalculator>(overriddenProvider.GetRequiredService<IFeeCalculator>());
     }
 
+    [Fact]
+    public async Task Fee_rates_and_agent_commission_percentage_bind_from_configuration()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:PayLink"] = "Server=localhost;Database=PayLinkTest;Trusted_Connection=True;",
+                ["BillerIntegration:UseLiveAdapters"] = "true",
+                ["FeesAndCommissions:ElectricityFixedFee"] = "4.50",
+                ["FeesAndCommissions:WaterFixedFee"] = "3.75",
+                ["FeesAndCommissions:MobileTopUpPercentage"] = "0.02",
+                ["FeesAndCommissions:MobileTopUpMinimumFee"] = "1.25",
+                ["FeesAndCommissions:InternetTierThreshold"] = "150.00",
+                ["FeesAndCommissions:InternetLowTierFee"] = "2.50",
+                ["FeesAndCommissions:InternetHighTierFee"] = "5.50",
+                ["FeesAndCommissions:AgentCommissionPercentage"] = "0.25"
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddPayLinkModules(config);
+        services.AddSingleton<IBillerCatalogReader>(new StubCatalogReader(
+            CreateService(1, "ELECTROCO", ServiceFeeCategory.Electricity),
+            CreateService(2, "AQUACO", ServiceFeeCategory.Water),
+            CreateService(3, "TOPUPNET", ServiceFeeCategory.MobileTopUp),
+            CreateService(4, "NETCO", ServiceFeeCategory.Internet)));
+
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+
+        var feeCalculator = scope.ServiceProvider.GetRequiredService<IFeeCalculator>();
+        Assert.Equal(4.50m, await feeCalculator.CalculateFeeAsync(1, 100m));
+        Assert.Equal(3.75m, await feeCalculator.CalculateFeeAsync(2, 100m));
+        Assert.Equal(1.25m, await feeCalculator.CalculateFeeAsync(3, 50m));
+        Assert.Equal(4.00m, await feeCalculator.CalculateFeeAsync(3, 200m));
+        Assert.Equal(2.50m, await feeCalculator.CalculateFeeAsync(4, 150m));
+        Assert.Equal(5.50m, await feeCalculator.CalculateFeeAsync(4, 151m));
+
+        var configuredOptions = scope.ServiceProvider.GetRequiredService<PayLink.Modules.FeesAndCommissions.Domain.Fees.FeesAndCommissionsOptions>();
+        Assert.Equal(0.25m, configuredOptions.AgentCommissionPercentage);
+    }
+
     private static BillerServiceDetails CreateService(int serviceId, string billerCode, ServiceFeeCategory category)
         => new(
             serviceId,

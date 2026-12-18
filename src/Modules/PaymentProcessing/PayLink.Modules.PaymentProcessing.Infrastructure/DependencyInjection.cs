@@ -32,6 +32,7 @@ public static class DependencyInjection
         services.TryAddScoped<IAgentCommissionCreditPort, WalletAgentCommissionCreditPort>();
         services.TryAddScoped<IBillerGateway, SimulatedBillerGateway>();
         services.TryAddScoped<ICustomerRiskProfileProvider, SimulatedRiskProfileProvider>();
+        services.TryAddScoped<ITemporaryAccountLock, NoOpTemporaryAccountLock>();
 
         return services;
     }

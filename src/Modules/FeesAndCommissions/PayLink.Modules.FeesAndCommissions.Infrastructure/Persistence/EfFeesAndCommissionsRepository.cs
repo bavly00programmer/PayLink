@@ -61,7 +61,18 @@ public sealed class EfFeesAndCommissionsRepository(FeesAndCommissionsDbContext d
     }
 
     public async Task<decimal> GetCreditedTotalAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken cancellationToken = default)
-        => await db.AgentCommissions.AsNoTracking()
+    {
+        if (db.Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
+        {
+            var rows = await db.AgentCommissions.AsNoTracking()
+                .Where(x => x.Status == CommissionStatus.Credited)
+                .Select(x => new { x.UpdatedAt, x.Amount })
+                .ToListAsync(cancellationToken);
+            return rows.Where(x => x.UpdatedAt >= fromUtc && x.UpdatedAt < toUtc).Sum(x => x.Amount);
+        }
+
+        return await db.AgentCommissions.AsNoTracking()
             .Where(x => x.Status == CommissionStatus.Credited && x.UpdatedAt >= fromUtc && x.UpdatedAt < toUtc)
             .Select(x => (decimal?)x.Amount).SumAsync(cancellationToken) ?? 0m;
+    }
 }

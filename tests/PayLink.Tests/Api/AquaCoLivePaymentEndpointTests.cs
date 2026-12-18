@@ -12,6 +12,7 @@ using PayLink.Api.Endpoints;
 using PayLink.Modules.BillerCatalog.Application.Catalog;
 using PayLink.Modules.BillerCatalog.Infrastructure.Persistence;
 using PayLink.Modules.BillerIntegration.Infrastructure.Adapters.AquaCo;
+using PayLink.Modules.FeesAndCommissions.Infrastructure.Persistence;
 using PayLink.Modules.PaymentProcessing.Application.Payments;
 using PayLink.Modules.PaymentProcessing.Infrastructure;
 using PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
@@ -22,6 +23,7 @@ public sealed class LiveAquaCoApiFactory : WebApplicationFactory<Program>
 {
     private readonly SqliteConnection _paymentsConnection = new("DataSource=:memory:");
     private readonly SqliteConnection _catalogConnection = new("DataSource=:memory:");
+    private readonly SqliteConnection _feesConnection = new("DataSource=:memory:");
 
     public SpyWalletGateway WalletGateway { get; } = new();
 
@@ -47,6 +49,7 @@ public sealed class LiveAquaCoApiFactory : WebApplicationFactory<Program>
     {
         _paymentsConnection.Open();
         _catalogConnection.Open();
+        _feesConnection.Open();
 
         builder.UseSetting("BillerIntegration:UseLiveAdapters", "true");
         builder.UseSetting("BillerIntegration:AquaCo:BaseUrl", "http://mock-aquaco:8080");
@@ -56,6 +59,7 @@ public sealed class LiveAquaCoApiFactory : WebApplicationFactory<Program>
         {
             ReplaceDbContext<PaymentProcessingDbContext>(services, _paymentsConnection);
             ReplaceDbContext<BillerCatalogDbContext>(services, _catalogConnection);
+            ReplaceDbContext<FeesAndCommissionsDbContext>(services, _feesConnection);
 
             services.RemoveAll<IWalletGateway>();
             services.RemoveAll<ICustomerRiskProfileProvider>();
@@ -71,6 +75,7 @@ public sealed class LiveAquaCoApiFactory : WebApplicationFactory<Program>
     {
         using var scope = Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<PaymentProcessingDbContext>().Database.EnsureCreatedAsync();
+        await scope.ServiceProvider.GetRequiredService<FeesAndCommissionsDbContext>().Database.EnsureCreatedAsync();
 
         var catalogDb = scope.ServiceProvider.GetRequiredService<BillerCatalogDbContext>();
         await catalogDb.Database.EnsureCreatedAsync();
@@ -88,6 +93,7 @@ public sealed class LiveAquaCoApiFactory : WebApplicationFactory<Program>
         {
             _paymentsConnection.Dispose();
             _catalogConnection.Dispose();
+            _feesConnection.Dispose();
         }
     }
 

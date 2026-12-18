@@ -15,6 +15,11 @@ public static class DependencyInjection
         var connection = configuration.GetConnectionString("PayLink") ?? throw new InvalidOperationException("Connection string 'PayLink' is required.");
         services.AddDbContext<FeesAndCommissionsDbContext>(options => options.UseSqlServer(connection, sql => sql.MigrationsAssembly(typeof(DependencyInjection).Assembly.FullName)));
 
+        var feeOptions = configuration.GetSection(FeesAndCommissionsOptions.SectionName).Get<FeesAndCommissionsOptions>()
+            ?? new FeesAndCommissionsOptions();
+        services.Configure<FeesAndCommissionsOptions>(configuration.GetSection(FeesAndCommissionsOptions.SectionName));
+        services.AddSingleton(feeOptions);
+
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IServiceFeeStrategy, ElectricityFeeStrategy>();
         services.AddSingleton<IServiceFeeStrategy, WaterFeeStrategy>();

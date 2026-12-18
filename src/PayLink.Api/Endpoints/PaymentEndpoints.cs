@@ -1,6 +1,10 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
-using PayLink.BuildingBlocks.Contracts;
+using Microsoft.Extensions.Options;
+using PayLink.Api.Integrations;
+using PayLink.Modules.BillerCatalog.Application.Catalog;
+using PayLink.Modules.BillerCatalog.Domain.Billers;
+using PayLink.Modules.FeesAndCommissions.Application.Contracts;
 using PayLink.Modules.PaymentProcessing.Application.Payments;
 using PayLink.Modules.PaymentProcessing.Domain.Payments;
 
@@ -39,16 +43,16 @@ public sealed record PaymentResponse(
 
 public static class PaymentEndpoints
 {
-    private const decimal StandardFee = 2.50m;
-
     public static IEndpointRouteBuilder MapPayLinkPayments(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPost("/payments", async (
             InitiatePaymentRequest request,
             HttpContext httpContext,
             PaymentService payments,
-            IConfiguration configuration,
-            IFeeCalculator feeCalculator,
+            IBillerCatalogReader catalogReader,
+            IFeesAndCommissionsService fees,
+            IOptions<FeePromotionOptions> promotionOptions,
+            TimeProvider clock,
             CancellationToken cancellationToken) =>
         {
             var idempotencyKey = httpContext.Request.Headers["Idempotency-Key"].ToString();
@@ -57,10 +61,16 @@ public static class PaymentEndpoints
             if (string.IsNullOrWhiteSpace(request.CustomerId) || request.BillAmount <= 0)
                 return Results.Problem("CustomerId and a positive BillAmount are required.", statusCode: StatusCodes.Status400BadRequest);
 
-            var useLiveAdapters = configuration.GetValue<bool>("BillerIntegration:UseLiveAdapters");
-            var feeAmount = useLiveAdapters
-                ? await feeCalculator.CalculateFeeAsync(request.BillerServiceId, request.BillAmount, cancellationToken)
-                : StandardFee;
+            var service = await catalogReader.GetServiceByIdAsync(request.BillerServiceId, cancellationToken);
+            if (service is null)
+                return Results.Problem($"Biller service '{request.BillerServiceId}' was not found.", statusCode: StatusCodes.Status404NotFound);
+
+            var feeQuote = await fees.CalculateFeeAsync(
+                new FeeCalculationRequest(request.BillerServiceId, MapFeeCategory(service.FeeCategory), request.BillAmount),
+                cancellationToken);
+            var configPromoActive = HasActiveConfigPromotion(service.BillerCode, promotionOptions.Value, clock.GetUtcNow());
+            var serviceFee = configPromoActive ? 0.00m : feeQuote.ServiceFee;
+            var promotionApplied = configPromoActive || feeQuote.PromotionApplied;
 
             var agentId = httpContext.User.IsInRole("Agent")
                 ? httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? httpContext.User.FindFirstValue("sub")
@@ -70,10 +80,10 @@ public static class PaymentEndpoints
                 idempotencyKey,
                 request.BillerServiceId,
                 request.BillAmount,
-                feeAmount,
+                serviceFee,
                 request.CustomerInput,
                 agentId,
-                PromotionApplied: feeAmount == 0m);
+                PromotionApplied: promotionApplied);
             var payment = await payments.InitiateAsync(command, cancellationToken);
 
             return Results.Ok(PaymentResponse.From(payment));
@@ -132,4 +142,19 @@ public static class PaymentEndpoints
 
         return endpoints;
     }
+
+    private static bool HasActiveConfigPromotion(string billerCode, FeePromotionOptions options, DateTimeOffset now)
+        => options.Promotions.Any(p =>
+            string.Equals(p.BillerCode, billerCode, StringComparison.OrdinalIgnoreCase)
+            && now >= p.StartUtc
+            && now <= p.EndUtc);
+
+    private static FeeServiceCategory MapFeeCategory(ServiceFeeCategory category) => category switch
+    {
+        ServiceFeeCategory.Electricity => FeeServiceCategory.Electricity,
+        ServiceFeeCategory.Water => FeeServiceCategory.Water,
+        ServiceFeeCategory.MobileTopUp => FeeServiceCategory.MobileTopUp,
+        ServiceFeeCategory.Internet => FeeServiceCategory.Internet,
+        _ => throw new ArgumentOutOfRangeException(nameof(category), category, "Unsupported fee category.")
+    };
 }

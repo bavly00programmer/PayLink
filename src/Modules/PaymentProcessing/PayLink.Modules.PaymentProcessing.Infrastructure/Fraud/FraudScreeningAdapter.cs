@@ -13,15 +13,18 @@ public sealed class FraudScreeningAdapter : IFraudScreening
     private readonly IFraudCheckService _fraudChecks;
     private readonly ICustomerRiskProfileProvider _profiles;
     private readonly IPaymentActivityReader _activity;
+    private readonly ITemporaryAccountLock? _accountLock;
 
     public FraudScreeningAdapter(
         IFraudCheckService fraudChecks,
         ICustomerRiskProfileProvider profiles,
-        IPaymentActivityReader activity)
+        IPaymentActivityReader activity,
+        ITemporaryAccountLock? accountLock = null)
     {
         _fraudChecks = fraudChecks;
         _profiles = profiles;
         _activity = activity;
+        _accountLock = accountLock;
     }
 
     public async Task<FraudScreeningResult> ScreenAsync(FraudScreeningRequest request, CancellationToken cancellationToken = default)
@@ -35,9 +38,14 @@ public sealed class FraudScreeningAdapter : IFraudScreening
             profile.IsVerified,
             activity.TodayTotal,
             activity.PaymentsInLastMinute,
-            profile.IsBlocked);
+            profile.IsBlocked,
+            profile.BlockReason);
 
         var result = _fraudChecks.Check(context);
+        if (!result.Passed && result.TemporaryLockDuration is { } lockDuration && _accountLock is not null)
+        {
+            await _accountLock.LockAsync(request.CustomerId, lockDuration, cancellationToken);
+        }
 
         return new FraudScreeningResult(result.Passed, result.Reason);
     }

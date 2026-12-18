@@ -25,8 +25,55 @@ jobs:
       - name: Build
         run: dotnet build --no-restore -c Release
 
-      - name: Test
-        run: dotnet test --no-build -c Release
+      - name: Test with coverage
+        run: dotnet test --no-build -c Release --collect:"XPlat Code Coverage" --results-directory ./TestResults
+
+      - name: Verify domain line coverage (>= 70%)
+        env:
+          DOMAIN_COVERAGE_THRESHOLD: "70.0"
+        run: python3 .github/scripts/check_domain_coverage.py "TestResults/**/coverage.cobertura.xml"
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-cobertura
+          path: TestResults/**/coverage.cobertura.xml
+
+      - name: Validate Docker Compose config without .env
+        run: docker compose config --quiet
 
       - name: Build Docker image
         run: docker build -t paylink .
+
+  deploy-local:
+    needs: build-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Snapshot previous image for rollback
+        run: |
+          if docker image inspect paylink-api:latest >/dev/null 2>&1; then
+            docker tag paylink-api:latest paylink-api:previous
+          fi
+
+      - name: Deploy full stack locally
+        run: docker compose up -d --build --remove-orphans
+
+      - name: Verify /health endpoint
+        run: |
+          for i in $(seq 1 30); do
+            BODY=$(curl -fsS http://localhost:8080/health 2>/dev/null || true)
+            if echo "$BODY" | grep -qi "healthy"; then
+              echo "Health check passed on attempt $i: $BODY"
+              exit 0
+            fi
+            echo "Attempt $i/30: waiting for /health..."
+            sleep 5
+          done
+          echo "ERROR: /health check failed after 150s"
+          docker compose ps
+          docker compose logs --tail=50 api
+          exit 1

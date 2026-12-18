@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using PayLink.Modules.Audit.Application.Auditing;
 using PayLink.Modules.FeesAndCommissions.Application.Contracts;
 using PayLink.Modules.FeesAndCommissions.Domain.Fees;
 
@@ -30,12 +32,22 @@ public static class FeeEndpoints
 
         endpoints.MapPost("/admin/fees/promotions", async (
             PromotionRequest request,
+            ClaimsPrincipal user,
             IFeesAndCommissionsService fees,
+            IAuditLogger audit,
+            TimeProvider clock,
             CancellationToken cancellationToken) =>
         {
             try
             {
                 var promotion = await fees.CreatePromotionAsync(request, cancellationToken);
+                await audit.LogAsync(new AuditEntry(
+                    GetActorId(user),
+                    "PromotionCreated",
+                    "Promotion",
+                    promotion.Id.ToString(),
+                    clock.GetUtcNow(),
+                    $"BillerServiceId={promotion.BillerServiceId};Name={promotion.Name}"), cancellationToken);
                 return Results.Created($"/admin/fees/promotions/{promotion.Id}", promotion);
             }
             catch (ArgumentException exception)
@@ -65,15 +77,31 @@ public static class FeeEndpoints
 
         endpoints.MapDelete("/admin/fees/promotions/{promotionId:guid}", async (
             Guid promotionId,
+            ClaimsPrincipal user,
             IFeesAndCommissionsService fees,
+            IAuditLogger audit,
+            TimeProvider clock,
             CancellationToken cancellationToken) =>
         {
             var disabled = await fees.DisablePromotionAsync(promotionId, cancellationToken);
-            return disabled ? Results.NoContent() : Results.NotFound();
+            if (!disabled) return Results.NotFound();
+            await audit.LogAsync(new AuditEntry(
+                GetActorId(user),
+                "PromotionDisabled",
+                "Promotion",
+                promotionId.ToString(),
+                clock.GetUtcNow()), cancellationToken);
+            return Results.NoContent();
         })
         .WithName("DisableFeePromotion")
         .RequireAuthorization(policy => policy.RequireRole("Admin"));
 
         return endpoints;
     }
+
+    private static string GetActorId(ClaimsPrincipal user)
+        => user.FindFirstValue(ClaimTypes.NameIdentifier)
+           ?? user.FindFirstValue("sub")
+           ?? user.Identity?.Name
+           ?? "admin";
 }

@@ -13,6 +13,7 @@ using PayLink.Modules.BillerCatalog.Infrastructure.Persistence;
 using PayLink.Modules.BillerIntegration.Domain.Retries;
 using PayLink.Modules.BillerIntegration.Infrastructure.Adapters.TopUpNet;
 using PayLink.Modules.BillerIntegration.Infrastructure.Persistence;
+using PayLink.Modules.FeesAndCommissions.Infrastructure.Persistence;
 using PayLink.Modules.PaymentProcessing.Application.Payments;
 using PayLink.Modules.PaymentProcessing.Infrastructure;
 using PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
@@ -24,9 +25,11 @@ public sealed class LiveRetryWorkerApiFactory : WebApplicationFactory<Program>
     private readonly string _paymentsCs = $"Data Source=paylink-retry-payments-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
     private readonly string _catalogCs = $"Data Source=paylink-retry-catalog-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
     private readonly string _billerIntegrationCs = $"Data Source=paylink-retry-biller-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+    private readonly string _feesCs = $"Data Source=paylink-retry-fees-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
     private SqliteConnection? _paymentsConnection;
     private SqliteConnection? _catalogConnection;
     private SqliteConnection? _billerIntegrationConnection;
+    private SqliteConnection? _feesConnection;
 
     private sealed class AllowAllWalletGateway : IWalletGateway
     {
@@ -52,9 +55,11 @@ public sealed class LiveRetryWorkerApiFactory : WebApplicationFactory<Program>
         _paymentsConnection = new SqliteConnection(_paymentsCs);
         _catalogConnection = new SqliteConnection(_catalogCs);
         _billerIntegrationConnection = new SqliteConnection(_billerIntegrationCs);
+        _feesConnection = new SqliteConnection(_feesCs);
         _paymentsConnection.Open();
         _catalogConnection.Open();
         _billerIntegrationConnection.Open();
+        _feesConnection.Open();
 
         builder.UseSetting("BillerIntegration:UseLiveAdapters", "true");
         builder.UseSetting("Workers:Enabled", "true");
@@ -70,6 +75,7 @@ public sealed class LiveRetryWorkerApiFactory : WebApplicationFactory<Program>
             ReplaceDbContext<PaymentProcessingDbContext>(services, _paymentsCs);
             ReplaceDbContext<BillerCatalogDbContext>(services, _catalogCs);
             ReplaceDbContext<BillerIntegrationDbContext>(services, _billerIntegrationCs);
+            ReplaceDbContext<FeesAndCommissionsDbContext>(services, _feesCs);
 
             services.RemoveAll<IWalletGateway>();
             services.RemoveAll<ICustomerRiskProfileProvider>();
@@ -86,6 +92,7 @@ public sealed class LiveRetryWorkerApiFactory : WebApplicationFactory<Program>
         using var scope = Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<PaymentProcessingDbContext>().Database.EnsureCreatedAsync();
         await scope.ServiceProvider.GetRequiredService<BillerIntegrationDbContext>().Database.EnsureCreatedAsync();
+        await scope.ServiceProvider.GetRequiredService<FeesAndCommissionsDbContext>().Database.EnsureCreatedAsync();
 
         var catalogDb = scope.ServiceProvider.GetRequiredService<BillerCatalogDbContext>();
         await catalogDb.Database.EnsureCreatedAsync();
@@ -104,6 +111,7 @@ public sealed class LiveRetryWorkerApiFactory : WebApplicationFactory<Program>
             _paymentsConnection?.Dispose();
             _catalogConnection?.Dispose();
             _billerIntegrationConnection?.Dispose();
+            _feesConnection?.Dispose();
         }
     }
 

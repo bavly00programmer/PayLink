@@ -24,7 +24,7 @@ public sealed class BlockedAccountRule : FraudRule
 {
     protected override FraudCheckResult Evaluate(FraudCheckContext context)
         => context.IsBlocked
-            ? FraudCheckResult.Fail("Account is blocked")
+            ? FraudCheckResult.Fail(string.IsNullOrWhiteSpace(context.BlockReason) ? "Account is blocked" : context.BlockReason)
             : FraudCheckResult.Pass();
 }
 
@@ -55,6 +55,8 @@ public sealed class VelocityRule(FraudOptions options) : FraudRule
 {
     protected override FraudCheckResult Evaluate(FraudCheckContext context)
         => context.PaymentsInLastMinute > options.MaxPaymentsPerMinute
-            ? FraudCheckResult.Fail("Too many payments in a short time")
+            ? FraudCheckResult.Fail(
+                $"Too many payments in a short time; account locked for {options.VelocityLockMinutes} minutes",
+                TimeSpan.FromMinutes(options.VelocityLockMinutes))
             : FraudCheckResult.Pass();
 }

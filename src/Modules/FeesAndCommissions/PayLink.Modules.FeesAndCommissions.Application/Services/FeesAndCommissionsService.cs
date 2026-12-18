@@ -10,8 +10,10 @@ public sealed class FeesAndCommissionsService(
     IPromotionRepository promotions,
     IAgentCommissionRepository commissions,
     IAgentCommissionCreditPort walletCredit,
-    TimeProvider timeProvider) : IFeesAndCommissionsService
+    TimeProvider timeProvider,
+    FeesAndCommissionsOptions? options = null) : IFeesAndCommissionsService
 {
+    private readonly FeesAndCommissionsOptions _options = options ?? new FeesAndCommissionsOptions();
     public async Task<FeeQuote> CalculateFeeAsync(FeeCalculationRequest request, CancellationToken cancellationToken = default)
     {
         if (request.BillerServiceId <= 0) throw new ArgumentOutOfRangeException(nameof(request.BillerServiceId));
@@ -50,7 +52,7 @@ public sealed class FeesAndCommissionsService(
         var commission = await commissions.GetByPaymentReferenceAsync(request.PaymentReference, cancellationToken);
         if (commission is null)
         {
-            commission = AgentCommission.Assess(request.PaymentReference, request.AgentId, request.ServiceFee, outcome, request.PromotionApplied, now);
+            commission = AgentCommission.Assess(request.PaymentReference, request.AgentId, request.ServiceFee, outcome, request.PromotionApplied, now, _options.AgentCommissionPercentage);
             try
             {
                 await commissions.AddAsync(commission, cancellationToken);
@@ -64,7 +66,7 @@ public sealed class FeesAndCommissionsService(
         }
         else if (commission.Status is CommissionStatus.AwaitingOutcome or CommissionStatus.PendingCredit)
         {
-            commission.Reassess(outcome, request.PromotionApplied, now);
+            commission.Reassess(outcome, request.PromotionApplied, now, _options.AgentCommissionPercentage);
             await commissions.UpdateAsync(commission, cancellationToken);
         }
 

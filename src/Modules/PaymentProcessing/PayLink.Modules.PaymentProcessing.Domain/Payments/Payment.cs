@@ -7,9 +7,11 @@ public partial class Payment
     private readonly List<PaymentHistoryEntry> _history = new();
     private IPaymentState _state = new InitiatedState();
 
-    private Payment()
+    private Payment() { }
+
+    private Payment(DateTimeOffset createdAt)
     {
-        _history.Add(new PaymentHistoryEntry(PaymentStatus.Initiated, DateTimeOffset.UtcNow));
+        _history.Add(new PaymentHistoryEntry(PaymentStatus.Initiated, createdAt));
     }
 
     public string Reference { get; private set; } = $"PAY-{Guid.NewGuid():N}";
@@ -27,12 +29,12 @@ public partial class Payment
     /// <summary>Every status the payment has been through, oldest first (the payment_history trail).</summary>
     public IReadOnlyList<PaymentHistoryEntry> History => _history.AsReadOnly();
 
-    public static Payment Create(string customerId, string idempotencyKey, int billerServiceId, decimal billAmount, decimal feeAmount, string? agentId = null, bool promotionApplied = false)
+    public static Payment Create(string customerId, string idempotencyKey, int billerServiceId, decimal billAmount, decimal feeAmount, string? agentId = null, bool promotionApplied = false, DateTimeOffset? createdAt = null)
     {
         if (billAmount <= 0)
             throw new ArgumentException("Amount must be positive");
 
-        return new Payment
+        return new Payment(createdAt ?? DateTimeOffset.UtcNow)
         {
             CustomerId = customerId,
             IdempotencyKey = idempotencyKey,
