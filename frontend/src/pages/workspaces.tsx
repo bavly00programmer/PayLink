@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { AccountSummary } from '../api/auth';
 import { AdminBillerCatalogSection } from '../components/AdminBillerCatalogSection';
 import { AdminCustomerAndAgentSection } from '../components/AdminCustomerAndAgentSection';
+import { AdminFinancialAnalyticsSection } from '../components/AdminFinancialAnalyticsSection';
 import { AdminPromotionsAndFeeQuoteSection } from '../components/AdminPromotionsAndFeeQuoteSection';
 import { AdminSettlementReconciliationSection } from '../components/AdminSettlementReconciliationSection';
 import { AgentCustomerLookupSection } from '../components/AgentCustomerLookupSection';
@@ -70,6 +71,7 @@ export function AdminWorkspacePage() {
       <AdminPromotionsAndFeeQuoteSection />
       <AdminCustomerAndAgentSection />
       <AdminSettlementReconciliationSection />
+      <AdminFinancialAnalyticsSection />
     </div>
   );
 }
