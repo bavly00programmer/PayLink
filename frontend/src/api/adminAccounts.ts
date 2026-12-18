@@ -20,6 +20,13 @@ export interface CreateAgentRequest {
   terminalCode: string;
 }
 
+export interface CreateSupportEmployeeRequest {
+  email: string;
+  phoneNumber: string;
+  fullName: string;
+  password: string;
+}
+
 export const adminAccountKeys = {
   customers: (query: string) => ['admin', 'customers', query] as const,
   allCustomers: ['admin', 'customers'] as const,
@@ -65,6 +72,16 @@ export function unblockCustomer(customerId: string): Promise<void> {
 /** Creates a new Agent account with terminal code (Admin only). */
 export function createAgentAccount(request: CreateAgentRequest): Promise<AccountCreatedResult> {
   return apiFetch<AccountCreatedResult>('/admin/accounts/agents', {
+    method: 'POST',
+    body: JSON.stringify(request),
+  });
+}
+
+/** Creates a new SupportEmployee account (Admin only). */
+export function createSupportEmployeeAccount(
+  request: CreateSupportEmployeeRequest,
+): Promise<AccountCreatedResult> {
+  return apiFetch<AccountCreatedResult>('/admin/accounts/support-employees', {
     method: 'POST',
     body: JSON.stringify(request),
   });

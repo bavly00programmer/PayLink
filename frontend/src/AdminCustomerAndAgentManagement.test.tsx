@@ -307,4 +307,69 @@ describe('Admin Customer & Agent management', () => {
     expect(within(row).getByText('Velocity Blocked')).toBeInTheDocument();
     expect(within(row).getByText(/\d+m left/i)).toBeInTheDocument();
   });
+
+  it('validates and creates a new SupportEmployee account', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      const parsed = new URL(url, 'http://localhost');
+      const path = parsed.pathname;
+      const method = (init?.method ?? 'GET').toUpperCase();
+
+      if (path === '/api/accounts/me') return jsonResponse(ADMIN_ACCOUNT);
+      if (path === '/api/admin/billers') return jsonResponse([]);
+      if (path === '/api/admin/customers') return jsonResponse([]);
+      if (path === '/api/admin/accounts/support-employees' && method === 'POST') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          email: string;
+          phoneNumber: string;
+          fullName: string;
+          password: string;
+        };
+        return jsonResponse(
+          {
+            userId: 'support-99',
+            email: body.email,
+            fullName: body.fullName,
+            accountType: 'SupportEmployee',
+          },
+          201,
+        );
+      }
+      return jsonResponse({ message: `Unhandled ${method} ${path}` }, 404);
+    });
+
+    renderAdminWorkspace();
+
+    const heading = await screen.findByRole('heading', { name: /Create Support Employee Account/i });
+    const form = heading.closest('form')!;
+
+    fireEvent.click(within(form).getByRole('button', { name: /Create Support Employee/i }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent(/required/i);
+
+    fireEvent.change(within(form).getByLabelText(/Support Full Name/i), { target: { value: 'Nadia Support' } });
+    fireEvent.change(within(form).getByLabelText(/Support Email/i), { target: { value: 'nadia.support@paylink.test' } });
+    fireEvent.change(within(form).getByLabelText(/Support Phone Number/i), { target: { value: '+201000000401' } });
+    fireEvent.change(within(form).getByLabelText(/Support Password/i), { target: { value: 'Support!1234' } });
+
+    fireEvent.click(within(form).getByRole('button', { name: /Create Support Employee/i }));
+
+    await waitFor(() => {
+      expect(within(form).getByRole('status')).toHaveTextContent(/Nadia Support.*nadia\.support@paylink\.test/i);
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/admin/accounts/support-employees',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          email: 'nadia.support@paylink.test',
+          phoneNumber: '+201000000401',
+          fullName: 'Nadia Support',
+          password: 'Support!1234',
+        }),
+      }),
+    );
+
+    expect((within(form).getByLabelText(/Support Email/i) as HTMLInputElement).value).toBe('');
+  });
 });

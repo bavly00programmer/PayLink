@@ -67,6 +67,27 @@ public static class AccountEndpoints
         .WithName("CreateAgent")
         .RequireAuthorization(policy => policy.RequireRole("Admin"));
 
+        endpoints.MapPost("/admin/accounts/support-employees", async (
+            CreateSupportEmployeeRequest request,
+            ClaimsPrincipal user,
+            IAccountManagementService accounts,
+            IAuditLogger audit,
+            TimeProvider clock,
+            CancellationToken cancellationToken) =>
+        {
+            var created = await accounts.CreateSupportEmployeeAsync(request, cancellationToken);
+            await audit.LogAsync(new AuditEntry(
+                GetUserId(user) ?? "admin",
+                "SupportEmployeeCreated",
+                "SupportEmployee",
+                created.UserId,
+                clock.GetUtcNow(),
+                $"Email={created.Email}"), cancellationToken);
+            return Results.Created("/accounts/me", created);
+        })
+        .WithName("CreateSupportEmployee")
+        .RequireAuthorization(policy => policy.RequireRole("Admin"));
+
         endpoints.MapPatch("/admin/accounts/customers/{customerId}/verification", async (
             string customerId,
             UpgradeVerificationRequest request,

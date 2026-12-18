@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   adminAccountKeys,
   createAgentAccount,
+  createSupportEmployeeAccount,
   upgradeCustomerVerification,
   type AdminCustomerSummary,
 } from '../api/adminAccounts';
@@ -25,6 +26,13 @@ export function AdminCustomerAndAgentSection() {
   const [terminalCode, setTerminalCode] = useState('');
   const [agentStatus, setAgentStatus] = useState<string | null>(null);
   const [agentError, setAgentError] = useState<string | null>(null);
+
+  const [supportFullName, setSupportFullName] = useState('');
+  const [supportEmail, setSupportEmail] = useState('');
+  const [supportPhoneNumber, setSupportPhoneNumber] = useState('');
+  const [supportPassword, setSupportPassword] = useState('');
+  const [supportStatus, setSupportStatus] = useState<string | null>(null);
+  const [supportError, setSupportError] = useState<string | null>(null);
 
   const verifyMutation = useMutation({
     mutationFn: (customer: AdminCustomerSummary) =>
@@ -81,6 +89,46 @@ export function AdminCustomerAndAgentSection() {
     }
 
     createAgentMutation.mutate();
+  }
+
+  const createSupportMutation = useMutation({
+    mutationFn: () =>
+      createSupportEmployeeAccount({
+        email: supportEmail.trim(),
+        phoneNumber: supportPhoneNumber.trim(),
+        fullName: supportFullName.trim(),
+        password: supportPassword,
+      }),
+    onMutate: () => {
+      setSupportStatus(null);
+      setSupportError(null);
+    },
+    onSuccess: (created) => {
+      setSupportStatus(`Support Employee ${created.fullName} (${created.email}) created.`);
+      setSupportFullName('');
+      setSupportEmail('');
+      setSupportPhoneNumber('');
+      setSupportPassword('');
+    },
+    onError: (err) => setSupportError(formatError(err)),
+  });
+
+  function handleCreateSupportSubmit(e: FormEvent) {
+    e.preventDefault();
+    setSupportStatus(null);
+    setSupportError(null);
+
+    if (
+      !supportFullName.trim() ||
+      !supportEmail.trim() ||
+      !supportPhoneNumber.trim() ||
+      !supportPassword
+    ) {
+      setSupportError('Full name, email, phone number, and password are required.');
+      return;
+    }
+
+    createSupportMutation.mutate();
   }
 
   return (
@@ -240,6 +288,110 @@ export function AdminCustomerAndAgentSection() {
         {agentError ? (
           <p role="alert" className="rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-700">
             {agentError}
+          </p>
+        ) : null}
+      </form>
+
+      <form
+        onSubmit={handleCreateSupportSubmit}
+        className="space-y-4 rounded-lg border border-slate-200 bg-slate-50 p-4"
+      >
+        <div>
+          <h3 className="text-sm font-semibold text-slate-900">Create Support Employee Account</h3>
+          <p className="mt-0.5 text-xs text-slate-600">
+            Provision a new SupportEmployee account for customer care and refund review.
+          </p>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div>
+            <label
+              htmlFor="create-support-full-name"
+              className="block text-xs font-medium text-slate-700"
+            >
+              Support Full Name
+            </label>
+            <input
+              id="create-support-full-name"
+              type="text"
+              value={supportFullName}
+              onChange={(e) => setSupportFullName(e.target.value)}
+              placeholder="e.g. Nadia Support"
+              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="create-support-email"
+              className="block text-xs font-medium text-slate-700"
+            >
+              Support Email
+            </label>
+            <input
+              id="create-support-email"
+              type="email"
+              value={supportEmail}
+              onChange={(e) => setSupportEmail(e.target.value)}
+              placeholder="support@paylink.test"
+              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="create-support-phone"
+              className="block text-xs font-medium text-slate-700"
+            >
+              Support Phone Number
+            </label>
+            <input
+              id="create-support-phone"
+              type="tel"
+              value={supportPhoneNumber}
+              onChange={(e) => setSupportPhoneNumber(e.target.value)}
+              placeholder="+201000000401"
+              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="create-support-password"
+              className="block text-xs font-medium text-slate-700"
+            >
+              Support Password
+            </label>
+            <input
+              id="create-support-password"
+              type="password"
+              value={supportPassword}
+              onChange={(e) => setSupportPassword(e.target.value)}
+              placeholder="Strong password"
+              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
+            />
+          </div>
+
+          <div className="flex items-end">
+            <button
+              type="submit"
+              disabled={createSupportMutation.isPending}
+              className="w-full rounded-md bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+            >
+              {createSupportMutation.isPending ? 'Creating Support...' : 'Create Support Employee'}
+            </button>
+          </div>
+        </div>
+
+        {supportStatus ? (
+          <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+            {supportStatus}
+          </p>
+        ) : null}
+
+        {supportError ? (
+          <p role="alert" className="rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-700">
+            {supportError}
           </p>
         ) : null}
       </form>

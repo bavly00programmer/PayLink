@@ -11,6 +11,7 @@ import { BillerCatalogInquirySection } from '../components/BillerCatalogInquiryS
 import { CustomerPaymentHistorySection } from '../components/CustomerPaymentHistorySection';
 import { CustomerWalletSection } from '../components/CustomerWalletSection';
 import { SupportCustomerAccountSection } from '../components/SupportCustomerAccountSection';
+import { SupportPaymentSearchSection } from '../components/SupportPaymentSearchSection';
 import { SupportRefundReviewSection } from '../components/SupportRefundReviewSection';
 import { WorkspaceTabs } from '../components/ui/Tabs';
 
@@ -147,6 +148,11 @@ export function SupportWorkspacePage() {
             id: 'customers',
             label: 'Customer Accounts',
             content: <SupportCustomerAccountSection />,
+          },
+          {
+            id: 'search-payment',
+            label: 'Search Payment',
+            content: <SupportPaymentSearchSection />,
           },
         ]}
       />

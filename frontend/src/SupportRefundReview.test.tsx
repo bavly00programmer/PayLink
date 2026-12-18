@@ -324,4 +324,82 @@ describe('Support refund review & approval workspace', () => {
       expect.objectContaining({ method: 'POST' }),
     );
   });
+
+  it('searches a payment by reference in the Search Payment tab and handles 404s', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      const parsed = new URL(url, 'http://localhost');
+      const path = parsed.pathname;
+
+      if (path === '/api/accounts/me') return jsonResponse(SUPPORT_ACCOUNT);
+      if (path === '/api/support/refund-requests') return jsonResponse([]);
+      if (path === '/api/payments/PAY-MISSING') {
+        return jsonResponse({ message: 'Payment not found.' }, 404);
+      }
+      if (path === '/api/payments/PAY-200') {
+        return jsonResponse({
+          reference: 'PAY-200',
+          customerId: 'cust-1',
+          billerServiceId: 1,
+          billAmount: 150,
+          feeAmount: 5,
+          totalAmount: 155,
+          status: 'Completed',
+          history: [
+            { status: 'Initiated', occurredAt: '2026-12-18T12:00:00Z' },
+            { status: 'Completed', occurredAt: '2026-12-18T12:01:00Z' },
+          ],
+        });
+      }
+      if (path === '/api/payments/PAY-200/notifications') {
+        return jsonResponse([
+          {
+            channel: 'SMS',
+            status: 'Sent',
+            createdAt: '2026-12-18T12:01:01Z',
+            updatedAt: '2026-12-18T12:01:02Z',
+            sentAt: '2026-12-18T12:01:02Z',
+            nextRetryAt: null,
+          },
+        ]);
+      }
+      return jsonResponse({ message: `Unhandled GET ${path}` }, 404);
+    });
+
+    renderSupportWorkspace('/support');
+
+    const searchTab = await screen.findByRole('tab', { name: 'Search Payment' });
+    fireEvent.click(searchTab);
+
+    const searchRegion = await screen.findByRole('region', { name: 'Search Payment' });
+
+    fireEvent.click(within(searchRegion).getByRole('button', { name: /Search Payment/i }));
+    expect(await within(searchRegion).findByRole('alert')).toHaveTextContent(/required/i);
+
+    fireEvent.change(within(searchRegion).getByLabelText(/Payment Reference/i), {
+      target: { value: 'PAY-MISSING' },
+    });
+    fireEvent.click(within(searchRegion).getByRole('button', { name: /Search Payment/i }));
+
+    expect(await within(searchRegion).findByRole('alert')).toHaveTextContent(
+      /No payment found.*PAY-MISSING/i,
+    );
+
+    fireEvent.change(within(searchRegion).getByLabelText(/Payment Reference/i), {
+      target: { value: 'PAY-200' },
+    });
+    fireEvent.click(within(searchRegion).getByRole('button', { name: /Search Payment/i }));
+
+    const receipt = await within(searchRegion).findByRole('region', { name: 'Payment Receipt' });
+    expect(within(receipt).getByText('PAY-200')).toBeInTheDocument();
+    expect(within(receipt).getByText('EGP 155.00')).toBeInTheDocument();
+    expect(within(receipt).getByText('Initiated')).toBeInTheDocument();
+    expect(await within(receipt).findByText('SMS')).toBeInTheDocument();
+    expect(within(receipt).getByText('Sent')).toBeInTheDocument();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/payments/PAY-200',
+      expect.objectContaining({ headers: expect.any(Headers) }),
+    );
+  });
 });

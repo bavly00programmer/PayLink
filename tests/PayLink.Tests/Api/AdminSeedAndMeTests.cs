@@ -62,6 +62,8 @@ public sealed class AdminSeedAndMeTests : IAsyncLifetime
         await AccountSeeder.SeedAdminAsync(scope.ServiceProvider);
         // Call twice to verify idempotency
         await AccountSeeder.SeedAdminAsync(scope.ServiceProvider);
+        await AccountSeeder.SeedSampleAccountsAsync(scope.ServiceProvider);
+        await AccountSeeder.SeedSampleAccountsAsync(scope.ServiceProvider);
     }
 
     public async Task DisposeAsync()
@@ -140,6 +142,31 @@ public sealed class AdminSeedAndMeTests : IAsyncLifetime
         var me = await meResp.Content.ReadFromJsonAsync<AccountSummaryDto>();
         Assert.NotNull(me);
         Assert.Equal("SupportEmployee", me.AccountType);
+    }
+
+    [Fact]
+    public async Task Seeded_support_employee_can_log_in_and_accounts_me_returns_SupportEmployee_role()
+    {
+        using var client = _factory!.CreateClient();
+
+        using var loginResp = await client.PostAsJsonAsync(
+            "/accounts/login",
+            new AccountLoginRequest("support1@paylink.local", "PayLinkSupport!2026"));
+        Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
+
+        var loginPayload = await loginResp.Content.ReadFromJsonAsync<JsonElement>();
+        var accessToken = loginPayload.GetProperty("accessToken").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(accessToken));
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var meResp = await client.GetAsync("/accounts/me");
+        Assert.Equal(HttpStatusCode.OK, meResp.StatusCode);
+
+        var me = await meResp.Content.ReadFromJsonAsync<AccountSummaryDto>();
+        Assert.NotNull(me);
+        Assert.Equal("SupportEmployee", me.AccountType);
+        Assert.Equal("support1@paylink.local", me.Email);
+        Assert.Null(me.VerificationLevel);
     }
 
     private void ReplaceDbContext<TContext>(IServiceCollection services) where TContext : DbContext

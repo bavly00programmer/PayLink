@@ -130,7 +130,7 @@ public static class PaymentEndpoints
             return error is not null ? error : Results.Ok(PaymentResponse.From(payment!));
         })
         .WithName("GetPayment")
-        .RequireAuthorization(policy => policy.RequireRole("Customer", "Agent"));
+        .RequireAuthorization(policy => policy.RequireRole("Customer", "Agent", "SupportEmployee"));
 
         endpoints.MapGet("/payments/{reference}/notifications", async (
             string reference,
@@ -147,7 +147,7 @@ public static class PaymentEndpoints
             return Results.Ok(notifications);
         })
         .WithName("GetPaymentNotifications")
-        .RequireAuthorization(policy => policy.RequireRole("Customer", "Agent"));
+        .RequireAuthorization(policy => policy.RequireRole("Customer", "Agent", "SupportEmployee"));
 
         endpoints.MapPost("/payments/{reference}/refund-requests", async (
             string reference, RefundRequestBody request, ClaimsPrincipal user, RefundService refunds,

@@ -102,6 +102,34 @@ public sealed class AdminAuditEndpointTests : IClassFixture<AdminAuditApiFactory
     }
 
     [Fact]
+    public async Task Support_employee_admin_creation_emits_FR25_audit_record()
+    {
+        await _factory.ResetDatabasesAsync();
+        using var client = _factory.CreateAdminClient("admin-support-1");
+
+        using var createSupport = await client.PostAsJsonAsync(
+            "/admin/accounts/support-employees",
+            new
+            {
+                Email = "support-audit@paylink.test",
+                PhoneNumber = "+201000000003",
+                FullName = "Audit Support",
+                Password = "Pass!1234"
+            });
+        Assert.Equal(HttpStatusCode.Created, createSupport.StatusCode);
+        var support = await createSupport.Content.ReadFromJsonAsync<AccountCreatedResult>();
+        Assert.NotNull(support);
+        Assert.Equal("SupportEmployee", support.AccountType);
+
+        var entries = await _factory.GetAuditEntriesAsync();
+        Assert.Contains(entries, e =>
+            e.ActorId == "admin-support-1"
+            && e.Action == "SupportEmployeeCreated"
+            && e.EntityType == "SupportEmployee"
+            && e.EntityId == support.UserId);
+    }
+
+    [Fact]
     public async Task Reconciliation_admin_action_emits_FR25_audit_record()
     {
         await _factory.ResetDatabasesAsync();

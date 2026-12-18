@@ -15,6 +15,7 @@ using Microsoft.Extensions.Options;
 using PayLink.Api.Endpoints;
 using PayLink.Modules.BillerCatalog.Infrastructure.Persistence;
 using PayLink.Modules.FeesAndCommissions.Infrastructure.Persistence;
+using PayLink.Modules.Notifications.Infrastructure.Persistence;
 using PayLink.Modules.PaymentProcessing.Application.Payments;
 using PayLink.Modules.PaymentProcessing.Infrastructure;
 using PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
@@ -26,18 +27,21 @@ public sealed class PaymentAuthApiFactory : WebApplicationFactory<Program>
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
     private readonly SqliteConnection _feesConnection = new("DataSource=:memory:");
     private readonly SqliteConnection _catalogConnection = new("DataSource=:memory:");
+    private readonly SqliteConnection _notificationsConnection = new("DataSource=:memory:");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         _connection.Open();
         _feesConnection.Open();
         _catalogConnection.Open();
+        _notificationsConnection.Open();
 
         builder.ConfigureServices(services =>
         {
             ReplaceDbContext<PaymentProcessingDbContext>(services, _connection);
             ReplaceDbContext<FeesAndCommissionsDbContext>(services, _feesConnection);
             ReplaceDbContext<BillerCatalogDbContext>(services, _catalogConnection);
+            ReplaceDbContext<NotificationsDbContext>(services, _notificationsConnection);
 
             services.RemoveAll<IWalletGateway>();
             services.RemoveAll<ICustomerRiskProfileProvider>();
@@ -66,6 +70,7 @@ public sealed class PaymentAuthApiFactory : WebApplicationFactory<Program>
         using var scope = Services.CreateScope();
         scope.ServiceProvider.GetRequiredService<PaymentProcessingDbContext>().Database.EnsureCreated();
         scope.ServiceProvider.GetRequiredService<FeesAndCommissionsDbContext>().Database.EnsureCreated();
+        scope.ServiceProvider.GetRequiredService<NotificationsDbContext>().Database.EnsureCreated();
         var catalogDb = scope.ServiceProvider.GetRequiredService<BillerCatalogDbContext>();
         catalogDb.Database.EnsureCreated();
         BillerCatalogSeeder.SeedAsync(catalogDb).GetAwaiter().GetResult();
@@ -90,6 +95,7 @@ public sealed class PaymentAuthApiFactory : WebApplicationFactory<Program>
             _connection.Dispose();
             _feesConnection.Dispose();
             _catalogConnection.Dispose();
+            _notificationsConnection.Dispose();
         }
     }
 }
@@ -205,5 +211,34 @@ public sealed class PaymentAuthorizationEndpointTests : IClassFixture<PaymentAut
 
         using var otherAgentGet = await agent2.GetAsync($"/payments/{created.Reference}");
         Assert.Equal(HttpStatusCode.Forbidden, otherAgentGet.StatusCode);
+    }
+
+    [Fact]
+    public async Task SupportEmployee_Can_Read_Any_Payment_And_Notifications_While_Unauthorized_Callers_Are_Forbidden()
+    {
+        using var customerA = _factory.CreateRoleClient("Customer", "cust-support-a");
+        using var customerB = _factory.CreateRoleClient("Customer", "cust-support-b");
+        using var agent2 = _factory.CreateRoleClient("Agent", "agent-support-2");
+        using var support = _factory.CreateRoleClient("SupportEmployee", "support-1");
+
+        using var postResp = await PostPaymentAsync(customerA, "cust-support-a");
+        Assert.Equal(HttpStatusCode.OK, postResp.StatusCode);
+        var created = await postResp.Content.ReadFromJsonAsync<PaymentResponse>();
+        Assert.NotNull(created);
+
+        using var supportPaymentGet = await support.GetAsync($"/payments/{created.Reference}");
+        Assert.Equal(HttpStatusCode.OK, supportPaymentGet.StatusCode);
+
+        using var supportNotificationsGet = await support.GetAsync($"/payments/{created.Reference}/notifications");
+        Assert.Equal(HttpStatusCode.OK, supportNotificationsGet.StatusCode);
+
+        using var missingGet = await support.GetAsync("/payments/PAY-DOES-NOT-EXIST");
+        Assert.Equal(HttpStatusCode.NotFound, missingGet.StatusCode);
+
+        using var customerBNotifications = await customerB.GetAsync($"/payments/{created.Reference}/notifications");
+        Assert.Equal(HttpStatusCode.Forbidden, customerBNotifications.StatusCode);
+
+        using var agent2Notifications = await agent2.GetAsync($"/payments/{created.Reference}/notifications");
+        Assert.Equal(HttpStatusCode.Forbidden, agent2Notifications.StatusCode);
     }
 }

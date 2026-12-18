@@ -15,6 +15,7 @@ public sealed class AccountManagementService(
 {
     private const string CustomerRole = "Customer";
     private const string AgentRole = "Agent";
+    private const string SupportEmployeeRole = "SupportEmployee";
 
     public async Task<AccountCreatedResult> RegisterCustomerAsync(
         RegisterCustomerRequest request,
@@ -81,6 +82,36 @@ public sealed class AccountManagementService(
         await transaction.CommitAsync(cancellationToken);
 
         return new AccountCreatedResult(user.Id, user.Email!, user.FullName, "Agent");
+    }
+
+    public async Task<AccountCreatedResult> CreateSupportEmployeeAsync(
+        CreateSupportEmployeeRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateCommon(request.Email, request.PhoneNumber, request.FullName, request.Password);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        var user = new ApplicationUser
+        {
+            UserName = request.Email.Trim(),
+            Email = request.Email.Trim(),
+            PhoneNumber = request.PhoneNumber.Trim(),
+            FullName = request.FullName.Trim(),
+            EmailConfirmed = false
+        };
+
+        var createResult = await userManager.CreateAsync(user, request.Password);
+        EnsureSuccess(createResult, "SupportEmployee creation failed.");
+
+        await EnsureRoleAsync(SupportEmployeeRole);
+        var roleResult = await userManager.AddToRoleAsync(user, SupportEmployeeRole);
+        EnsureSuccess(roleResult, "Could not assign the SupportEmployee role.");
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return new AccountCreatedResult(user.Id, user.Email!, user.FullName, SupportEmployeeRole);
     }
 
     public async Task UpgradeCustomerVerificationAsync(

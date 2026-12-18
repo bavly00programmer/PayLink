@@ -107,4 +107,23 @@ public sealed class AdminCustomersEndpointTests : IClassFixture<AccountBlockingA
         Assert.Equal(VerificationLevel.Verified, updatedAlice.VerificationLevel);
         Assert.True(updatedAlice.IsBlocked);
     }
+
+    [Fact]
+    public async Task Create_support_employee_rejects_non_admin_with_forbidden()
+    {
+        await _factory.ResetDatabasesAsync();
+        using var supportClient = _factory.CreateRoleClient("SupportEmployee", "support-1");
+
+        using var response = await supportClient.PostAsJsonAsync(
+            "/admin/accounts/support-employees",
+            new
+            {
+                Email = "new-support@paylink.test",
+                PhoneNumber = "+201000000299",
+                FullName = "New Support",
+                Password = "Pass!1234"
+            });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
 }
