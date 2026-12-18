@@ -42,4 +42,16 @@ public sealed class HostConfigurationGatesTests : IClassFixture<PaymentApiFactor
         var feeCalculator = _factory.Services.GetRequiredService<IFeeCalculator>();
         Assert.Equal(2.50m, await feeCalculator.CalculateFeeAsync(1, 100m));
     }
+
+    [Fact]
+    public void Live_Biller_Timeouts_Are_Aligned_To_10_Seconds()
+    {
+        var electro = _factory.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<PayLink.Modules.BillerIntegration.Infrastructure.Adapters.ElectroCo.ElectroCoOptions>>().Value;
+        var aqua = _factory.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<PayLink.Modules.BillerIntegration.Infrastructure.Adapters.AquaCo.AquaCoOptions>>().Value;
+        var topUp = _factory.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<PayLink.Modules.BillerIntegration.Infrastructure.Adapters.TopUpNet.TopUpNetOptions>>().Value;
+
+        Assert.Equal(TimeSpan.FromSeconds(10), electro.Timeout);
+        Assert.Equal(TimeSpan.FromSeconds(10), aqua.Timeout);
+        Assert.Equal(TimeSpan.FromSeconds(10), topUp.Timeout);
+    }
 }

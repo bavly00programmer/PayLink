@@ -6,5 +6,5 @@ public sealed class AquaCoOptions
 
     public string BaseUrl { get; set; } = "http://localhost:5102";
 
-    public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(9);
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(10);
 }

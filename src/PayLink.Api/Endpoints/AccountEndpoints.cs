@@ -19,13 +19,14 @@ public static class AccountEndpoints
         endpoints.MapPost("/accounts/login", async (
             AccountLoginRequest request,
             UserManager<PayLink.Modules.Accounts.Infrastructure.Persistence.ApplicationUser> userManager,
-            SignInManager<PayLink.Modules.Accounts.Infrastructure.Persistence.ApplicationUser> signInManager) =>
+            SignInManager<PayLink.Modules.Accounts.Infrastructure.Persistence.ApplicationUser> signInManager,
+            TimeProvider clock) =>
         {
             var user = await userManager.FindByEmailAsync(request.Email);
             if (user is null || !await userManager.CheckPasswordAsync(user, request.Password))
                 return Results.Unauthorized();
 
-            if (user.IsBlocked || (user.BlockedUntilUtc.HasValue && user.BlockedUntilUtc.Value > DateTime.UtcNow))
+            if (user.IsBlocked || (user.BlockedUntilUtc.HasValue && user.BlockedUntilUtc.Value > clock.GetUtcNow().UtcDateTime))
                 return Results.Forbid();
 
             var principal = await signInManager.CreateUserPrincipalAsync(user);
@@ -87,6 +88,28 @@ public static class AccountEndpoints
         })
         .WithName("UpgradeCustomerVerification")
         .RequireAuthorization(policy => policy.RequireRole("Admin"));
+
+        endpoints.MapPost("/admin/accounts/customers/{customerId}/block", (
+            string customerId,
+            ClaimsPrincipal user,
+            IAccountManagementService accounts,
+            IAuditLogger audit,
+            TimeProvider clock,
+            CancellationToken cancellationToken) =>
+            SetCustomerBlockAsync(customerId, block: true, user, accounts, audit, clock, cancellationToken))
+        .WithName("BlockCustomer")
+        .RequireAuthorization(policy => policy.RequireRole("Admin", "SupportEmployee"));
+
+        endpoints.MapPost("/admin/accounts/customers/{customerId}/unblock", (
+            string customerId,
+            ClaimsPrincipal user,
+            IAccountManagementService accounts,
+            IAuditLogger audit,
+            TimeProvider clock,
+            CancellationToken cancellationToken) =>
+            SetCustomerBlockAsync(customerId, block: false, user, accounts, audit, clock, cancellationToken))
+        .WithName("UnblockCustomer")
+        .RequireAuthorization(policy => policy.RequireRole("Admin", "SupportEmployee"));
 
         endpoints.MapGet("/accounts/me", async (
             ClaimsPrincipal user,
@@ -163,6 +186,37 @@ public static class AccountEndpoints
         .RequireAuthorization(policy => policy.RequireRole("Agent"));
 
         return endpoints;
+    }
+
+    private static async Task<IResult> SetCustomerBlockAsync(
+        string customerId,
+        bool block,
+        ClaimsPrincipal user,
+        IAccountManagementService accounts,
+        IAuditLogger audit,
+        TimeProvider clock,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (block)
+                await accounts.BlockCustomerAsync(customerId, cancellationToken);
+            else
+                await accounts.UnblockCustomerAsync(customerId, cancellationToken);
+        }
+        catch (KeyNotFoundException)
+        {
+            return Results.NotFound();
+        }
+
+        await audit.LogAsync(new AuditEntry(
+            GetUserId(user) ?? "admin",
+            block ? "CustomerBlocked" : "CustomerUnblocked",
+            "Customer",
+            customerId,
+            clock.GetUtcNow(),
+            block ? "Blocked=true" : "Blocked=false"), cancellationToken);
+        return Results.NoContent();
     }
 
     private static string? GetUserId(ClaimsPrincipal user)

@@ -6,12 +6,13 @@ public sealed record FraudCheckContext(
     bool IsVerified,
     decimal TodayTotal,
     int PaymentsInLastMinute,
-    bool IsBlocked);
+    bool IsBlocked,
+    string? BlockReason = null);
 
-public sealed record FraudCheckResult(bool Passed, string? Reason)
+public sealed record FraudCheckResult(bool Passed, string? Reason, TimeSpan? TemporaryLockDuration = null)
 {
     public static FraudCheckResult Pass() => new(true, null);
-    public static FraudCheckResult Fail(string reason) => new(false, reason);
+    public static FraudCheckResult Fail(string reason, TimeSpan? temporaryLockDuration = null) => new(false, reason, temporaryLockDuration);
 }
 
 public sealed class FraudOptions
@@ -21,4 +22,5 @@ public sealed class FraudOptions
     public decimal BasicDailyLimit { get; init; } = 5_000m;
     public decimal VerifiedDailyLimit { get; init; } = 30_000m;
     public int MaxPaymentsPerMinute { get; init; } = 5;
+    public int VelocityLockMinutes { get; init; } = 10;
 }

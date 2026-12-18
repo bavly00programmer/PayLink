@@ -1,50 +1,83 @@
 namespace PayLink.Modules.FeesAndCommissions.Domain.Fees;
 
+public sealed class FeesAndCommissionsOptions
+{
+    public const string SectionName = "FeesAndCommissions";
+
+    public decimal ElectricityFixedFee { get; init; } = 2.50m;
+    public decimal WaterFixedFee { get; init; } = 2.50m;
+    public decimal MobileTopUpPercentage { get; init; } = 0.015m;
+    public decimal MobileTopUpMinimumFee { get; init; } = 1.00m;
+    public decimal InternetTierThreshold { get; init; } = 200.00m;
+    public decimal InternetLowTierFee { get; init; } = 2.00m;
+    public decimal InternetHighTierFee { get; init; } = 4.00m;
+    public decimal AgentCommissionPercentage { get; init; } = 0.40m;
+}
+
 public interface IServiceFeeStrategy
 {
     FeeCategory Category { get; }
     decimal Calculate(decimal billAmount);
 }
 
-public sealed class ElectricityFeeStrategy : IServiceFeeStrategy
+internal static class FeeValidation
 {
-    public FeeCategory Category => FeeCategory.Electricity;
-    public decimal Calculate(decimal billAmount) => ValidateAndReturn(billAmount, 2.50m);
-
-    private static decimal ValidateAndReturn(decimal amount, decimal fee)
+    public static void EnsurePositiveBillAmount(decimal amount)
     {
         if (amount <= 0) throw new ArgumentOutOfRangeException(nameof(amount), "Bill amount must be positive.");
-        return fee;
     }
 }
 
-public sealed class WaterFeeStrategy : IServiceFeeStrategy
+public sealed class ElectricityFeeStrategy(FeesAndCommissionsOptions? options = null) : IServiceFeeStrategy
 {
+    private readonly FeesAndCommissionsOptions _options = options ?? new FeesAndCommissionsOptions();
+    public FeeCategory Category => FeeCategory.Electricity;
+
+    public decimal Calculate(decimal billAmount)
+    {
+        FeeValidation.EnsurePositiveBillAmount(billAmount);
+        return _options.ElectricityFixedFee;
+    }
+}
+
+public sealed class WaterFeeStrategy(FeesAndCommissionsOptions? options = null) : IServiceFeeStrategy
+{
+    private readonly FeesAndCommissionsOptions _options = options ?? new FeesAndCommissionsOptions();
     public FeeCategory Category => FeeCategory.Water;
+
     public decimal Calculate(decimal billAmount)
     {
-        if (billAmount <= 0) throw new ArgumentOutOfRangeException(nameof(billAmount), "Bill amount must be positive.");
-        return 2.50m;
+        FeeValidation.EnsurePositiveBillAmount(billAmount);
+        return _options.WaterFixedFee;
     }
 }
 
-public sealed class MobileTopUpFeeStrategy : IServiceFeeStrategy
+public sealed class MobileTopUpFeeStrategy(FeesAndCommissionsOptions? options = null) : IServiceFeeStrategy
 {
+    private readonly FeesAndCommissionsOptions _options = options ?? new FeesAndCommissionsOptions();
     public FeeCategory Category => FeeCategory.MobileTopUp;
+
     public decimal Calculate(decimal billAmount)
     {
-        if (billAmount <= 0) throw new ArgumentOutOfRangeException(nameof(billAmount), "Bill amount must be positive.");
-        return decimal.Round(Math.Max(billAmount * 0.015m, 1.00m), 2, MidpointRounding.AwayFromZero);
+        FeeValidation.EnsurePositiveBillAmount(billAmount);
+        return decimal.Round(
+            Math.Max(billAmount * _options.MobileTopUpPercentage, _options.MobileTopUpMinimumFee),
+            2,
+            MidpointRounding.AwayFromZero);
     }
 }
 
-public sealed class InternetFeeStrategy : IServiceFeeStrategy
+public sealed class InternetFeeStrategy(FeesAndCommissionsOptions? options = null) : IServiceFeeStrategy
 {
+    private readonly FeesAndCommissionsOptions _options = options ?? new FeesAndCommissionsOptions();
     public FeeCategory Category => FeeCategory.Internet;
+
     public decimal Calculate(decimal billAmount)
     {
-        if (billAmount <= 0) throw new ArgumentOutOfRangeException(nameof(billAmount), "Bill amount must be positive.");
-        return billAmount <= 200.00m ? 2.00m : 4.00m;
+        FeeValidation.EnsurePositiveBillAmount(billAmount);
+        return billAmount <= _options.InternetTierThreshold
+            ? _options.InternetLowTierFee
+            : _options.InternetHighTierFee;
     }
 }
 

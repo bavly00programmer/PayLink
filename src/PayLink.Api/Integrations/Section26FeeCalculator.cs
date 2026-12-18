@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 using PayLink.BuildingBlocks.Contracts;
 using PayLink.Modules.BillerCatalog.Application.Catalog;
 using PayLink.Modules.BillerCatalog.Domain.Billers;
+using PayLink.Modules.FeesAndCommissions.Domain.Fees;
 
 namespace PayLink.Api.Integrations;
 
@@ -22,8 +23,11 @@ public sealed class FeePromotionWindow
 public sealed class CategoryAndPromotionFeeCalculator(
     IBillerCatalogReader catalogReader,
     IOptions<FeePromotionOptions> promotionOptions,
-    TimeProvider timeProvider) : IFeeCalculator
+    TimeProvider timeProvider,
+    IOptions<FeesAndCommissionsOptions>? feeOptions = null) : IFeeCalculator
 {
+    private readonly FeesAndCommissionsOptions _feeOptions = feeOptions?.Value ?? new FeesAndCommissionsOptions();
+
     public async ValueTask<decimal> CalculateFeeAsync(
         int billerServiceId,
         decimal billAmount,
@@ -39,9 +43,12 @@ public sealed class CategoryAndPromotionFeeCalculator(
 
         return service.FeeCategory switch
         {
-            ServiceFeeCategory.Electricity or ServiceFeeCategory.Water => 2.50m,
+            ServiceFeeCategory.Electricity => _feeOptions.ElectricityFixedFee,
+            ServiceFeeCategory.Water => _feeOptions.WaterFixedFee,
             ServiceFeeCategory.MobileTopUp => CalculateMobileTopUpFee(billAmount),
-            ServiceFeeCategory.Internet => billAmount <= 200.00m ? 2.00m : 4.00m,
+            ServiceFeeCategory.Internet => billAmount <= _feeOptions.InternetTierThreshold
+                ? _feeOptions.InternetLowTierFee
+                : _feeOptions.InternetHighTierFee,
             _ => throw new ArgumentOutOfRangeException(nameof(service.FeeCategory), service.FeeCategory, "Unsupported fee category.")
         };
     }
@@ -61,9 +68,9 @@ public sealed class CategoryAndPromotionFeeCalculator(
             now <= p.EndUtc);
     }
 
-    private static decimal CalculateMobileTopUpFee(decimal billAmount)
+    private decimal CalculateMobileTopUpFee(decimal billAmount)
     {
-        var percentageFee = Math.Round(billAmount * 0.015m, 2, MidpointRounding.AwayFromZero);
-        return Math.Max(1.00m, percentageFee);
+        var percentageFee = Math.Round(billAmount * _feeOptions.MobileTopUpPercentage, 2, MidpointRounding.AwayFromZero);
+        return Math.Max(_feeOptions.MobileTopUpMinimumFee, percentageFee);
     }
 }

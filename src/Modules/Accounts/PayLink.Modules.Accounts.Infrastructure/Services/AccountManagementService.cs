@@ -100,6 +100,34 @@ public sealed class AccountManagementService(
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public Task BlockCustomerAsync(string customerId, CancellationToken cancellationToken = default)
+        => SetCustomerBlockStateAsync(customerId, isBlocked: true, cancellationToken);
+
+    public Task UnblockCustomerAsync(string customerId, CancellationToken cancellationToken = default)
+        => SetCustomerBlockStateAsync(customerId, isBlocked: false, cancellationToken);
+
+    private async Task SetCustomerBlockStateAsync(
+        string customerId,
+        bool isBlocked,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(customerId))
+            throw new ArgumentException("Customer id is required.", nameof(customerId));
+
+        var exists = await db.CustomerProfiles.AsNoTracking().AnyAsync(x => x.UserId == customerId, cancellationToken);
+        var user = exists
+            ? await db.Users.SingleOrDefaultAsync(x => x.Id == customerId, cancellationToken)
+            : null;
+        if (user is null)
+            throw new KeyNotFoundException($"Customer '{customerId}' was not found.");
+
+        user.IsBlocked = isBlocked;
+        if (!isBlocked)
+            user.BlockedUntilUtc = null;
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task<AccountSummaryDto?> GetAccountAsync(string userId, CancellationToken cancellationToken = default)
     {
         var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == userId, cancellationToken);

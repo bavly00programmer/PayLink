@@ -43,6 +43,7 @@ public static class DependencyInjection
         // therefore keep these real Accounts adapters instead of the temporary simulations.
         services.AddScoped<IWalletGateway, WalletGateway>();
         services.AddScoped<ICustomerRiskProfileProvider, CustomerRiskProfileProvider>();
+        services.AddScoped<ITemporaryAccountLock, CustomerRiskProfileProvider>();
 
         return services;
     }

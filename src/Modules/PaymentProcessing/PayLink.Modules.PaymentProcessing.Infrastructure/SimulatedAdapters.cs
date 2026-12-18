@@ -65,3 +65,9 @@ public sealed class SimulatedRiskProfileProvider : ICustomerRiskProfileProvider
     public Task<CustomerRiskProfile> GetAsync(string customerId, CancellationToken cancellationToken = default)
         => Task.FromResult(new CustomerRiskProfile(IsVerified: false, IsBlocked: false));
 }
+
+public sealed class NoOpTemporaryAccountLock : ITemporaryAccountLock
+{
+    public Task LockAsync(string customerId, TimeSpan duration, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+}

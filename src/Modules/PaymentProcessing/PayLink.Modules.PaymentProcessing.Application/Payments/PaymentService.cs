@@ -34,7 +34,8 @@ public sealed class PaymentService(
             command.BillAmount,
             command.FeeAmount,
             command.AgentId,
-            command.PromotionApplied);
+            command.PromotionApplied,
+            _timeProvider.GetUtcNow());
 
         // Reserve the idempotency key BEFORE any side effect.
         // The repository enforces uniqueness atomically, so only one concurrent request wins.

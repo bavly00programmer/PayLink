@@ -6,7 +6,7 @@ public sealed class TopUpNetOptions
 
     public string BaseUrl { get; set; } = "http://localhost:5103";
 
-    public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(9);
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(10);
 
     public string CallbackSecret { get; set; } = string.Empty;
 }
