@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { ApiError } from '../api/client';
 import { submitRefundRequest, type PaymentResponse } from '../api/payments';
-import { formatEgp } from './PaymentReceiptCard';
+import { formatEgp } from '../utils/format';
 
 interface RefundRequestFormProps {
   payment: PaymentResponse;
@@ -88,7 +88,7 @@ export function RefundRequestForm({ payment }: RefundRequestFormProps) {
               step="0.01"
               value={refundAmount}
               onChange={(e) => setRefundAmount(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
             />
           </div>
           <div>
@@ -104,7 +104,7 @@ export function RefundRequestForm({ payment }: RefundRequestFormProps) {
               value={disputeReason}
               onChange={(e) => setDisputeReason(e.target.value)}
               placeholder="Describe the issue (e.g., duplicate charge)"
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
             />
           </div>
         </div>
@@ -126,7 +126,7 @@ export function RefundRequestForm({ payment }: RefundRequestFormProps) {
           <button
             type="submit"
             disabled={refundMutation.isPending}
-            className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+            className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:opacity-60"
           >
             {refundMutation.isPending ? 'Submitting...' : 'Submit Refund Request'}
           </button>

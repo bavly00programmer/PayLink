@@ -172,7 +172,7 @@ describe('Biller Catalog browsing and schema-driven Bill Inquiry', () => {
 
   it('allows selecting an active Biller and Biller Service and renders Customer Input fields dynamically', async () => {
     mockFetch();
-    renderWorkspace('/customer');
+    renderWorkspace('/customer?tab=pay-bills');
 
     expect(await screen.findByRole('heading', { name: /biller catalog & bill inquiry/i })).toBeInTheDocument();
 
@@ -200,7 +200,7 @@ describe('Biller Catalog browsing and schema-driven Bill Inquiry', () => {
 
   it('validates required and typed Customer Input fields before submitting Bill Inquiry', async () => {
     const fetchSpy = mockFetch();
-    renderWorkspace('/customer');
+    renderWorkspace('/customer?tab=pay-bills');
 
     const submitButton = await screen.findByRole('button', { name: /run bill inquiry/i });
     fireEvent.click(submitButton);
@@ -270,7 +270,7 @@ describe('Biller Catalog browsing and schema-driven Bill Inquiry', () => {
       return Promise.reject(new Error(`Unexpected fetch to ${url}`));
     });
 
-    renderWorkspace('/customer');
+    renderWorkspace('/customer?tab=pay-bills');
 
     const taxYearInput = await screen.findByLabelText(/tax year/i);
     const emailInput = screen.getByLabelText(/receipt email/i);
@@ -307,7 +307,7 @@ describe('Biller Catalog browsing and schema-driven Bill Inquiry', () => {
       },
     });
 
-    renderWorkspace('/customer');
+    renderWorkspace('/customer?tab=pay-bills');
 
     const meterInput = await screen.findByLabelText(/meter number/i);
     fireEvent.change(meterInput, { target: { value: 'MTR-12345' } });
@@ -341,7 +341,7 @@ describe('Biller Catalog browsing and schema-driven Bill Inquiry', () => {
         ),
     });
 
-    renderWorkspace('/customer');
+    renderWorkspace('/customer?tab=pay-bills');
 
     const meterInput = await screen.findByLabelText(/meter number/i);
     fireEvent.change(meterInput, { target: { value: 'MTR-99999' } });
@@ -363,7 +363,7 @@ describe('Biller Catalog browsing and schema-driven Bill Inquiry', () => {
       },
     });
 
-    renderWorkspace('/agent');
+    renderWorkspace('/agent?tab=pay-on-behalf');
 
     expect(await screen.findByRole('heading', { name: /agent workspace/i })).toBeInTheDocument();
     const meterInput = await screen.findByLabelText(/meter number/i);

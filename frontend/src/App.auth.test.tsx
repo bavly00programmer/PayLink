@@ -106,6 +106,12 @@ describe('Auth & sessionStorage lifecycle', () => {
 
     renderApp(['/register']);
 
+    expect(screen.getByText(/at least 8 characters/i)).toBeInTheDocument();
+    expect(screen.getByText(/uppercase/i)).toBeInTheDocument();
+    expect(screen.getByText(/lowercase/i)).toBeInTheDocument();
+    expect(screen.getByText(/at least one digit/i)).toBeInTheDocument();
+    expect(screen.getByText(/special character/i)).toBeInTheDocument();
+
     fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: 'Omar Ali' } });
     fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'omar@paylink.test' } });
     fireEvent.change(screen.getByLabelText(/phone number/i), { target: { value: '+201000000123' } });

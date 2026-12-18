@@ -114,7 +114,7 @@ async function renderReceiptWithNotifications(
 
   render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/customer']}>
+      <MemoryRouter initialEntries={['/customer?tab=pay-bills']}>
         <App />
       </MemoryRouter>
     </QueryClientProvider>,

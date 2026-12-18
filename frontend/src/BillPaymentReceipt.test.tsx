@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -54,7 +54,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function renderCustomerWorkspace() {
+function renderCustomerWorkspace(initialPath = '/customer?tab=pay-bills') {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
@@ -65,7 +65,7 @@ function renderCustomerWorkspace() {
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/customer']}>
+      <MemoryRouter initialEntries={[initialPath]}>
         <App />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -155,7 +155,10 @@ describe('Idempotent Bill Payment, polling, and Receipt', () => {
       return jsonResponse({ message: `Unexpected ${method} ${url}` }, 404);
     });
 
-    renderCustomerWorkspace();
+    renderCustomerWorkspace('/customer');
+
+    await screen.findByText('Available Balance');
+    fireEvent.click(screen.getByRole('tab', { name: /pay bills/i }));
 
     const meterInput = await screen.findByLabelText(/Meter Number/i);
     fireEvent.change(meterInput, { target: { value: '12345678' } });
@@ -178,8 +181,11 @@ describe('Idempotent Bill Payment, polling, and Receipt', () => {
     expect(capturedIdempotencyKey).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
     );
-    expect(walletFetchCount).toBeGreaterThanOrEqual(2);
-    expect(ledgerFetchCount).toBeGreaterThanOrEqual(2);
+    fireEvent.click(screen.getByRole('tab', { name: /wallet/i }));
+    await waitFor(() => {
+      expect(walletFetchCount).toBeGreaterThanOrEqual(2);
+      expect(ledgerFetchCount).toBeGreaterThanOrEqual(2);
+    });
   });
 
   it('reuses Idempotency-Key on retry after network error and resets it when inputs change or a new payment starts', async () => {
@@ -230,7 +236,10 @@ describe('Idempotent Bill Payment, polling, and Receipt', () => {
       return jsonResponse({ message: `Unexpected ${method} ${url}` }, 404);
     });
 
-    renderCustomerWorkspace();
+    renderCustomerWorkspace('/customer');
+
+    await screen.findByText('Available Balance');
+    fireEvent.click(screen.getByRole('tab', { name: /pay bills/i }));
 
     const meterInput = await screen.findByLabelText(/Meter Number/i);
     fireEvent.change(meterInput, { target: { value: '998877' } });
@@ -333,7 +342,10 @@ describe('Idempotent Bill Payment, polling, and Receipt', () => {
       return jsonResponse({ message: `Unexpected ${method} ${url}` }, 404);
     });
 
-    renderCustomerWorkspace();
+    renderCustomerWorkspace('/customer');
+
+    await screen.findByText('Available Balance');
+    fireEvent.click(screen.getByRole('tab', { name: /pay bills/i }));
 
     const meterInput = await screen.findByLabelText(/Meter Number/i);
     fireEvent.change(meterInput, { target: { value: '554433' } });
@@ -358,7 +370,10 @@ describe('Idempotent Bill Payment, polling, and Receipt', () => {
       await vi.advanceTimersByTimeAsync(5000);
     });
     expect(pollCount).toBe(terminalPollCount);
-    expect(walletFetchCount).toBeGreaterThanOrEqual(2);
+    fireEvent.click(screen.getByRole('tab', { name: /wallet/i }));
+    await waitFor(() => {
+      expect(walletFetchCount).toBeGreaterThanOrEqual(2);
+    });
   });
 
   it('displays immediate Refused (Failed) and Timeout (Unknown) Biller Outcomes without polling', async () => {
@@ -407,7 +422,10 @@ describe('Idempotent Bill Payment, polling, and Receipt', () => {
       return jsonResponse({ message: `Unexpected ${method} ${url}` }, 404);
     });
 
-    renderCustomerWorkspace();
+    renderCustomerWorkspace('/customer');
+
+    await screen.findByText('Available Balance');
+    fireEvent.click(screen.getByRole('tab', { name: /pay bills/i }));
 
     const meterInput = await screen.findByLabelText(/Meter Number/i);
     fireEvent.change(meterInput, { target: { value: '12345' } });

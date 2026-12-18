@@ -192,9 +192,15 @@ describe('Admin Biller & Biller Service Catalog management', () => {
       expect(within(oldGasCard).getByRole('button', { name: /^deactivate biller$/i })).toBeInTheDocument();
     });
 
-    // Deactivate ElectroCo and verify active catalog immediately reflects it
+    // Deactivate ElectroCo and verify confirmation prompt + active catalog update
     const electroCard = screen.getByTestId('admin-biller-1');
     fireEvent.click(within(electroCard).getByRole('button', { name: /^deactivate biller$/i }));
+    const billerDialog = screen.getByRole('dialog');
+    fireEvent.click(within(billerDialog).getByRole('button', { name: /^cancel$/i }));
+    expect(within(electroCard).getByRole('button', { name: /^deactivate biller$/i })).toBeInTheDocument();
+
+    fireEvent.click(within(electroCard).getByRole('button', { name: /^deactivate biller$/i }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^deactivate biller$/i }));
     await waitFor(() => {
       expect(within(electroCard).getByRole('button', { name: /^activate biller$/i })).toBeInTheDocument();
     });
@@ -398,9 +404,10 @@ describe('Admin Biller & Biller Service Catalog management', () => {
 
     expect(await within(electroCard).findByText('Prepaid Card V2')).toBeInTheDocument();
 
-    // Deactivate the original Electricity Bill service (10)
+    // Deactivate the original Electricity Bill service (10) after confirmation
     const oldSvcRow = within(electroCard).getByTestId('admin-service-10');
     fireEvent.click(within(oldSvcRow).getByRole('button', { name: /deactivate biller service/i }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /deactivate biller service/i }));
     await waitFor(() => {
       expect(within(oldSvcRow).getByRole('button', { name: /activate biller service/i })).toBeInTheDocument();
     });

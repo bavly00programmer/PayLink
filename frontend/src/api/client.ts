@@ -27,12 +27,37 @@ export interface ApiFetchOptions extends RequestInit {
   skipAuthRedirect?: boolean;
 }
 
+function extractValidationErrors(errors: unknown): string | undefined {
+  if (!errors || typeof errors !== 'object' || Array.isArray(errors)) {
+    return undefined;
+  }
+
+  const messages: string[] = [];
+  for (const [field, value] of Object.entries(errors as Record<string, unknown>)) {
+    const items = Array.isArray(value) ? value : [value];
+    for (const item of items) {
+      if (typeof item === 'string' && item.trim()) {
+        messages.push(field.trim() ? `${field}: ${item.trim()}` : item.trim());
+      }
+    }
+  }
+
+  return messages.length > 0 ? messages.join('; ') : undefined;
+}
+
 async function extractErrorDetail(response: Response): Promise<string | undefined> {
   const contentType = response.headers.get('Content-Type') ?? '';
   try {
     if (contentType.includes('json')) {
-      const body = (await response.json()) as { detail?: unknown; title?: unknown; message?: unknown };
+      const body = (await response.json()) as {
+        detail?: unknown;
+        title?: unknown;
+        message?: unknown;
+        errors?: unknown;
+      };
       if (typeof body.detail === 'string' && body.detail.trim()) return body.detail;
+      const validationErrors = extractValidationErrors(body.errors);
+      if (validationErrors) return validationErrors;
       if (typeof body.message === 'string' && body.message.trim()) return body.message;
       if (typeof body.title === 'string' && body.title.trim()) return body.title;
       return undefined;

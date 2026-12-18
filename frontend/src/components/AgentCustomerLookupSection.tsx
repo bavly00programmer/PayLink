@@ -105,7 +105,7 @@ export function AgentCustomerLookupSection({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="nadia@paylink.eg or customer user ID"
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 focus:ring-1 focus:ring-indigo-500"
           />
         </div>
         <button
@@ -167,7 +167,7 @@ export function AgentCustomerLookupSection({
                 value={amountInput}
                 onChange={(e) => setAmountInput(e.target.value)}
                 placeholder="100.00"
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 focus:ring-1 focus:ring-indigo-500"
               />
             </div>
             <button

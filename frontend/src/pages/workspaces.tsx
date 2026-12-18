@@ -12,6 +12,7 @@ import { CustomerPaymentHistorySection } from '../components/CustomerPaymentHist
 import { CustomerWalletSection } from '../components/CustomerWalletSection';
 import { SupportCustomerAccountSection } from '../components/SupportCustomerAccountSection';
 import { SupportRefundReviewSection } from '../components/SupportRefundReviewSection';
+import { WorkspaceTabs } from '../components/ui/Tabs';
 
 /** Customer Role Workspace landing view with wallet overview, ledger, top-up, biller inquiry, and payment history. */
 export function CustomerWorkspacePage() {
@@ -24,9 +25,18 @@ export function CustomerWorkspacePage() {
         </p>
       </section>
 
-      <CustomerWalletSection />
-      <BillerCatalogInquirySection />
-      <CustomerPaymentHistorySection />
+      <WorkspaceTabs
+        ariaLabel="Customer workspace sections"
+        tabs={[
+          { id: 'wallet', label: 'Wallet', content: <CustomerWalletSection /> },
+          { id: 'pay-bills', label: 'Pay Bills', content: <BillerCatalogInquirySection /> },
+          {
+            id: 'history',
+            label: 'Payment History',
+            content: <CustomerPaymentHistorySection />,
+          },
+        ]}
+      />
     </div>
   );
 }
@@ -44,14 +54,35 @@ export function AgentWorkspacePage() {
         </p>
       </section>
 
-      <AgentCustomerLookupSection
-        selectedCustomer={selectedCustomer}
-        onSelectCustomer={setSelectedCustomer}
+      <WorkspaceTabs
+        ariaLabel="Agent workspace sections"
+        tabs={[
+          {
+            id: 'customers',
+            label: 'Customer & Cash Top-Up',
+            content: (
+              <AgentCustomerLookupSection
+                selectedCustomer={selectedCustomer}
+                onSelectCustomer={setSelectedCustomer}
+              />
+            ),
+          },
+          {
+            id: 'pay-on-behalf',
+            label: 'Pay on Behalf',
+            content: (
+              <BillerCatalogInquirySection
+                selectedCustomerId={selectedCustomer?.userId ?? null}
+              />
+            ),
+          },
+          {
+            id: 'history',
+            label: 'Commission & History',
+            content: <AgentPaymentHistorySection />,
+          },
+        ]}
       />
-
-      <BillerCatalogInquirySection selectedCustomerId={selectedCustomer?.userId ?? null} />
-
-      <AgentPaymentHistorySection />
     </div>
   );
 }
@@ -67,11 +98,32 @@ export function AdminWorkspacePage() {
         </p>
       </section>
 
-      <AdminBillerCatalogSection />
-      <AdminPromotionsAndFeeQuoteSection />
-      <AdminCustomerAndAgentSection />
-      <AdminSettlementReconciliationSection />
-      <AdminFinancialAnalyticsSection />
+      <WorkspaceTabs
+        ariaLabel="Admin workspace sections"
+        tabs={[
+          { id: 'catalog', label: 'Biller Catalog', content: <AdminBillerCatalogSection /> },
+          {
+            id: 'promotions',
+            label: 'Promotions & Fee Quote',
+            content: <AdminPromotionsAndFeeQuoteSection />,
+          },
+          {
+            id: 'customers',
+            label: 'Customers & Agents',
+            content: <AdminCustomerAndAgentSection />,
+          },
+          {
+            id: 'reconciliation',
+            label: 'Reconciliation',
+            content: <AdminSettlementReconciliationSection />,
+          },
+          {
+            id: 'analytics',
+            label: 'Analytics',
+            content: <AdminFinancialAnalyticsSection />,
+          },
+        ]}
+      />
     </div>
   );
 }
@@ -87,8 +139,17 @@ export function SupportWorkspacePage() {
         </p>
       </section>
 
-      <SupportRefundReviewSection />
-      <SupportCustomerAccountSection />
+      <WorkspaceTabs
+        ariaLabel="Support workspace sections"
+        tabs={[
+          { id: 'refunds', label: 'Refund Queue', content: <SupportRefundReviewSection /> },
+          {
+            id: 'customers',
+            label: 'Customer Accounts',
+            content: <SupportCustomerAccountSection />,
+          },
+        ]}
+      />
     </div>
   );
 }

@@ -7,30 +7,12 @@ import {
   type FinancialAnalyticsRange,
 } from '../api/analytics';
 import { billerCatalogKeys, fetchAdminBillers } from '../api/billers';
-import { ApiError } from '../api/client';
-import { formatEgp } from './PaymentReceiptCard';
-
-/** Formats a 0–1 failure rate as a one-decimal percentage (e.g. `50.0%`). */
-export function formatFailureRate(failureRate: number): string {
-  return `${(failureRate * 100).toFixed(1)}%`;
-}
-
-/**
- * Formats categorized failure counts as `Category: count` pairs ordered by
- * category name (e.g. `BillerRefusal: 1, Timeout: 2`), or `None` when empty.
- */
-export function formatCategorizedFailures(failuresByStatus: Record<string, number>): string {
-  const entries = Object.entries(failuresByStatus).sort(([a], [b]) => a.localeCompare(b));
-  if (entries.length === 0) return 'None';
-  return entries.map(([category, count]) => `${category}: ${count}`).join(', ');
-}
-
-function formatError(err: unknown): string {
-  if (err instanceof ApiError || err instanceof Error) {
-    return err.message;
-  }
-  return 'An unexpected error occurred.';
-}
+import {
+  formatCategorizedFailures,
+  formatEgp,
+  formatError,
+  formatFailureRate,
+} from '../utils/format';
 
 /**
  * Admin Role Workspace section for viewing financial KPIs and the per-biller
@@ -112,7 +94,7 @@ export function AdminFinancialAnalyticsSection() {
               type="date"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
             />
           </div>
           <div>
@@ -124,7 +106,7 @@ export function AdminFinancialAnalyticsSection() {
               type="date"
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
             />
           </div>
         </div>

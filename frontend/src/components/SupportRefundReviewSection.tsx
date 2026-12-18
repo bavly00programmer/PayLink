@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError } from '../api/client';
 import {
   approveRefundRequest,
   fetchPendingRefundRequests,
@@ -8,14 +7,8 @@ import {
   supportRefundKeys,
   type RefundRequestDto,
 } from '../api/payments';
-import { formatEgp } from './PaymentReceiptCard';
-
-function formatError(err: unknown): string {
-  if (err instanceof ApiError || err instanceof Error) {
-    return err.message;
-  }
-  return 'An unexpected error occurred.';
-}
+import { formatEgp, formatError } from '../utils/format';
+import { ConfirmDialog } from './ui/ConfirmDialog';
 
 /**
  * SupportEmployee Role Workspace section listing pending refund requests so
@@ -26,6 +19,10 @@ export function SupportRefundReviewSection() {
   const queryClient = useQueryClient();
   const [rationales, setRationales] = useState<Record<string, string>>({});
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [confirmReject, setConfirmReject] = useState<{
+    request: RefundRequestDto;
+    rationale: string;
+  } | null>(null);
   const [actionStatus, setActionStatus] = useState<string | null>(null);
 
   const pendingQuery = useQuery({
@@ -72,7 +69,7 @@ export function SupportRefundReviewSection() {
     if (decision === 'approve') {
       approveMutation.mutate({ request, rationale });
     } else {
-      rejectMutation.mutate({ request, rationale });
+      setConfirmReject({ request, rationale });
     }
   }
 
@@ -158,7 +155,7 @@ export function SupportRefundReviewSection() {
                         setRationales((current) => ({ ...current, [request.id]: e.target.value }))
                       }
                       placeholder="Documented rationale (required)"
-                      className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                      className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
                     />
                   </div>
                   <button
@@ -183,6 +180,23 @@ export function SupportRefundReviewSection() {
           })}
         </ul>
       )}
+      <ConfirmDialog
+        open={confirmReject !== null}
+        title="Reject Refund"
+        description={
+          confirmReject
+            ? `Reject refund request for ${confirmReject.request.paymentReference} (${formatEgp(confirmReject.request.amount)})? This action cannot be undone.`
+            : ''
+        }
+        confirmLabel="Reject Refund"
+        isPending={rejectMutation.isPending}
+        onCancel={() => setConfirmReject(null)}
+        onConfirm={() => {
+          if (!confirmReject) return;
+          rejectMutation.mutate(confirmReject);
+          setConfirmReject(null);
+        }}
+      />
     </section>
   );
 }

@@ -8,11 +8,7 @@ import {
   type WalletTopUpResult,
 } from '../api/wallet';
 
-function formatMoney(amount: number, currency: string, signed = false): string {
-  const prefix = signed ? (amount > 0 ? '+' : amount < 0 ? '-' : '') : '';
-  const value = signed ? Math.abs(amount) : amount;
-  return `${prefix}${currency} ${value.toFixed(2)}`;
-}
+import { formatMoney, formatUtcTimestamp } from '../utils/format';
 
 function ErrorAlert({ message, className = '' }: { message: string; className?: string }) {
   return (
@@ -23,20 +19,6 @@ function ErrorAlert({ message, className = '' }: { message: string; className?: 
       {message}
     </div>
   );
-}
-
-function formatTimestamp(isoUtc: string): string {
-  const date = new Date(isoUtc);
-  if (Number.isNaN(date.getTime())) {
-    return isoUtc;
-  }
-  return date.toLocaleString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }
 
 /** Customer Wallet overview displaying current balance, currency, simulated-card top-up, and ledger. */
@@ -154,13 +136,13 @@ export function CustomerWalletSection() {
                 placeholder="100.00"
                 value={amountInput}
                 onChange={(e) => setAmountInput(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
               />
             </div>
             <button
               type="submit"
               disabled={topUpMutation.isPending}
-              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:opacity-60"
             >
               {topUpMutation.isPending ? 'Topping up...' : 'Top up wallet'}
             </button>
@@ -247,7 +229,7 @@ export function CustomerWalletSection() {
                     <td className="py-2.5 pr-4 font-mono text-xs text-slate-600">
                       {entry.referenceId}
                     </td>
-                    <td className="py-2.5 text-slate-600">{formatTimestamp(entry.createdAtUtc)}</td>
+                    <td className="py-2.5 text-slate-600">{formatUtcTimestamp(entry.createdAtUtc)}</td>
                   </tr>
                 ))}
               </tbody>

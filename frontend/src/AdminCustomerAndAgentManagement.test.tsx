@@ -69,7 +69,7 @@ function renderAdminWorkspace() {
   return render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <MemoryRouter initialEntries={['/admin']}>
+        <MemoryRouter initialEntries={['/admin?tab=customers']}>
           <App />
         </MemoryRouter>
       </AuthProvider>
@@ -179,8 +179,13 @@ describe('Admin Customer & Agent management', () => {
     });
     expect(screen.getByRole('status')).toHaveTextContent(/Alice Smith.*Verified/i);
 
-    // Block Alice
+    // Block Alice with confirmation prompt
     fireEvent.click(within(aliceRow).getByRole('button', { name: /^Block$/i }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Cancel$/i }));
+    expect(within(aliceRow).getByText('Active')).toBeInTheDocument();
+
+    fireEvent.click(within(aliceRow).getByRole('button', { name: /^Block$/i }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /block customer/i }));
     await waitFor(() => {
       expect(within(aliceRow).getByText('Blocked')).toBeInTheDocument();
     });
@@ -270,5 +275,36 @@ describe('Admin Customer & Agent management', () => {
     // Inputs should reset after creation
     expect((screen.getByLabelText(/Agent Email/i) as HTMLInputElement).value).toBe('');
     expect((screen.getByLabelText(/Terminal Code/i) as HTMLInputElement).value).toBe('');
+  });
+
+  it('displays blockedUntilUtc velocity block expiry countdown when present', async () => {
+    const futureIso = new Date(Date.now() + 15 * 60_000).toISOString();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/accounts/me') {
+        return jsonResponse(ADMIN_ACCOUNT);
+      }
+      if (url.endsWith('/api/admin/customers')) {
+        return jsonResponse([
+          {
+            userId: 'cust-vel',
+            email: 'vel@paylink.test',
+            fullName: 'Velocity User',
+            phoneNumber: '+201000000099',
+            verificationLevel: 'Basic',
+            isBlocked: false,
+            blockedUntilUtc: futureIso,
+            createdAtUtc: '2026-01-01T00:00:00Z',
+          },
+        ]);
+      }
+      return jsonResponse([]);
+    });
+
+    renderAdminWorkspace();
+
+    const row = (await screen.findByText('Velocity User')).closest('tr')!;
+    expect(within(row).getByText('Velocity Blocked')).toBeInTheDocument();
+    expect(within(row).getByText(/\d+m left/i)).toBeInTheDocument();
   });
 });

@@ -2,37 +2,21 @@ import { useQuery } from '@tanstack/react-query';
 import {
   fetchPaymentNotifications,
   paymentKeys,
-  type NotificationStatus,
   type PaymentNotificationStatus,
   type PaymentResponse,
   type PaymentStatus,
 } from '../api/payments';
+import { formatEgp } from '../utils/format';
+import {
+  getNotificationStatusBadgeClasses,
+  getPaymentStatusBadgeClasses,
+} from '../utils/statusStyles';
 
 interface PaymentReceiptCardProps {
   payment: PaymentResponse;
   isPolling: boolean;
   onStartNewPayment: () => void;
   actionLabel?: string;
-}
-
-/** Formats a numeric amount in Egyptian Pounds. */
-export function formatEgp(amount: number): string {
-  return `EGP ${amount.toFixed(2)}`;
-}
-
-/** Returns Tailwind classes for a payment status badge. */
-export function getStatusBadgeClasses(status: PaymentStatus): string {
-  switch (status) {
-    case 'Completed':
-      return 'border-emerald-200 bg-emerald-50 text-emerald-800';
-    case 'Failed':
-    case 'Rejected':
-      return 'border-rose-200 bg-rose-50 text-rose-800';
-    case 'Unknown':
-      return 'border-amber-200 bg-amber-50 text-amber-800';
-    default:
-      return 'border-sky-200 bg-sky-50 text-sky-800';
-  }
 }
 
 function getOutcomeHint(status: PaymentStatus): string | null {
@@ -45,19 +29,6 @@ function getOutcomeHint(status: PaymentStatus): string | null {
       return 'Biller request timed out; final outcome is uncertain.';
     default:
       return null;
-  }
-}
-
-function getNotificationBadgeClasses(status: NotificationStatus): string {
-  switch (status) {
-    case 'Sent':
-      return 'border-emerald-200 bg-emerald-50 text-emerald-800';
-    case 'PendingRetry':
-      return 'border-amber-200 bg-amber-50 text-amber-800';
-    case 'Undelivered':
-      return 'border-rose-200 bg-rose-50 text-rose-800';
-    default:
-      return 'border-sky-200 bg-sky-50 text-sky-800';
   }
 }
 
@@ -118,7 +89,7 @@ export function PaymentReceiptCard({
           )}
         </div>
         <span
-          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getStatusBadgeClasses(
+          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getPaymentStatusBadgeClasses(
             payment.status,
           )}`}
         >
@@ -197,7 +168,7 @@ export function PaymentReceiptCard({
                 <div className="flex items-center gap-2">
                   <span className="font-medium text-slate-900">{item.channel}</span>
                   <span
-                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${getNotificationBadgeClasses(
+                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${getNotificationStatusBadgeClasses(
                       item.status,
                     )}`}
                   >

@@ -63,4 +63,46 @@ describe('api client & sessionStorage seam', () => {
 
     clearStoredToken();
   });
+
+  it('extracts ValidationProblemDetails errors dictionary instead of generic title', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          title: 'One or more validation errors occurred.',
+          status: 400,
+          errors: {
+            Password: ['Passwords must have at least one non alphanumeric character.'],
+            Email: ['The Email field is not a valid e-mail address.'],
+          },
+        }),
+        {
+          status: 400,
+          headers: { 'Content-Type': 'application/problem+json' },
+        },
+      ),
+    );
+
+    await expect(apiFetch('/accounts/customers', { method: 'POST' })).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining('Passwords must have at least one non alphanumeric character.'),
+    });
+  });
+
+  it('prefers detail over errors and falls back to message then title', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          detail: 'Insufficient wallet balance.',
+          title: 'Bad Request',
+          errors: { Amount: ['Ignored when detail is present.'] },
+        }),
+        { status: 400, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    await expect(apiFetch('/payments')).rejects.toMatchObject({
+      status: 400,
+      message: 'Insufficient wallet balance.',
+    });
+  });
 });

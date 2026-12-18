@@ -1,11 +1,9 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchPayments, paymentKeys, type PaymentResponse } from '../api/payments';
-import {
-  formatEgp,
-  getStatusBadgeClasses,
-  PaymentReceiptCard,
-} from './PaymentReceiptCard';
+import { PaymentReceiptCard } from './PaymentReceiptCard';
+import { formatEgp } from '../utils/format';
+import { getPaymentStatusBadgeClasses } from '../utils/statusStyles';
 import { RefundRequestForm } from './RefundRequestForm';
 
 function formatPaymentDate(payment: PaymentResponse): string {
@@ -70,7 +68,7 @@ export function CustomerPaymentHistorySection() {
                     </td>
                     <td className="py-3 pr-4">
                       <span
-                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getStatusBadgeClasses(
+                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getPaymentStatusBadgeClasses(
                           payment.status,
                         )}`}
                       >

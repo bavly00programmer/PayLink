@@ -12,18 +12,10 @@ import {
   type BillerServiceDetails,
   type BillerSummary,
 } from '../api/billers';
-import { ApiError } from '../api/client';
 import { AdminServiceEditorForm, type ServiceEditorSubmitValues } from './AdminServiceEditorForm';
-
-function formatError(err: unknown): string {
-  if (err instanceof ApiError) {
-    return err.message;
-  }
-  if (err instanceof Error) {
-    return err.message;
-  }
-  return 'An unexpected error occurred.';
-}
+import { ConfirmDialog } from './ui/ConfirmDialog';
+import { formatError } from '../utils/format';
+import { getActiveStatusBadgeClasses } from '../utils/statusStyles';
 
 /**
  * Admin Role Workspace section for managing Billers, Biller Services,
@@ -47,6 +39,11 @@ export function AdminBillerCatalogSection() {
     | null
   >(null);
   const [serviceFormError, setServiceFormError] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<
+    | { kind: 'biller'; biller: BillerSummary }
+    | { kind: 'service'; service: BillerServiceDetails }
+    | null
+  >(null);
 
   const billersQuery = useQuery({
     queryKey: billerCatalogKeys.adminBillers,
@@ -203,7 +200,7 @@ export function AdminBillerCatalogSection() {
               value={newBillerCode}
               onChange={(e) => setNewBillerCode(e.target.value)}
               placeholder="e.g. SOLARCO"
-              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
             />
           </div>
           <div>
@@ -216,7 +213,7 @@ export function AdminBillerCatalogSection() {
               value={newBillerName}
               onChange={(e) => setNewBillerName(e.target.value)}
               placeholder="e.g. SolarCo"
-              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
             />
           </div>
           <div className="flex items-end justify-between gap-3">
@@ -279,11 +276,7 @@ export function AdminBillerCatalogSection() {
                   {biller.code}
                 </span>
                 <span
-                  className={
-                    biller.isActive
-                      ? 'rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700'
-                      : 'rounded-full bg-slate-200 px-2.5 py-0.5 text-xs font-semibold text-slate-700'
-                  }
+                  className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getActiveStatusBadgeClasses(biller.isActive)}`}
                 >
                   {biller.isActive ? 'Active' : 'Inactive'}
                 </span>
@@ -310,12 +303,13 @@ export function AdminBillerCatalogSection() {
                 <button
                   type="button"
                   disabled={toggleBillerStatusMutation.isPending}
-                  onClick={() =>
-                    toggleBillerStatusMutation.mutate({
-                      billerId: biller.id,
-                      isActive: !biller.isActive,
-                    })
-                  }
+                  onClick={() => {
+                    if (biller.isActive) {
+                      setPendingConfirm({ kind: 'biller', biller });
+                    } else {
+                      toggleBillerStatusMutation.mutate({ billerId: biller.id, isActive: true });
+                    }
+                  }}
                   className="rounded-md border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                 >
                   {biller.isActive ? 'Deactivate Biller' : 'Activate Biller'}
@@ -369,11 +363,7 @@ export function AdminBillerCatalogSection() {
                         <span className="text-sm font-medium text-slate-900">{service.name}</span>
                         <span className="font-mono text-xs text-slate-600">{service.code}</span>
                         <span
-                          className={
-                            service.isActive
-                              ? 'rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700'
-                              : 'rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700'
-                          }
+                          className={`rounded-full border px-2 py-0.5 text-xs font-medium ${getActiveStatusBadgeClasses(service.isActive)}`}
                         >
                           {service.isActive ? 'Active' : 'Inactive'}
                         </span>
@@ -398,12 +388,16 @@ export function AdminBillerCatalogSection() {
                       <button
                         type="button"
                         disabled={toggleServiceStatusMutation.isPending}
-                        onClick={() =>
-                          toggleServiceStatusMutation.mutate({
-                            serviceId: service.serviceId,
-                            isActive: !service.isActive,
-                          })
-                        }
+                        onClick={() => {
+                          if (service.isActive) {
+                            setPendingConfirm({ kind: 'service', service });
+                          } else {
+                            toggleServiceStatusMutation.mutate({
+                              serviceId: service.serviceId,
+                              isActive: true,
+                            });
+                          }
+                        }}
                         className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                       >
                         {service.isActive ? 'Deactivate Biller Service' : 'Activate Biller Service'}
@@ -446,6 +440,40 @@ export function AdminBillerCatalogSection() {
           </div>
         ))}
       </div>
+
+      <ConfirmDialog
+        open={pendingConfirm !== null}
+        title={
+          pendingConfirm?.kind === 'biller' ? 'Deactivate Biller' : 'Deactivate Biller Service'
+        }
+        description={
+          pendingConfirm?.kind === 'biller'
+            ? `Deactivate "${pendingConfirm.biller.name}"? Customers and agents will no longer see it in active catalogs.`
+            : pendingConfirm?.kind === 'service'
+              ? `Deactivate "${pendingConfirm.service.name}"? Customers and agents will no longer be able to inquire or pay this service.`
+              : ''
+        }
+        confirmLabel={
+          pendingConfirm?.kind === 'biller' ? 'Deactivate Biller' : 'Deactivate Biller Service'
+        }
+        isPending={toggleBillerStatusMutation.isPending || toggleServiceStatusMutation.isPending}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => {
+          if (!pendingConfirm) return;
+          if (pendingConfirm.kind === 'biller') {
+            toggleBillerStatusMutation.mutate({
+              billerId: pendingConfirm.biller.id,
+              isActive: false,
+            });
+          } else {
+            toggleServiceStatusMutation.mutate({
+              serviceId: pendingConfirm.service.serviceId,
+              isActive: false,
+            });
+          }
+          setPendingConfirm(null);
+        }}
+      />
     </section>
   );
 }

@@ -64,7 +64,7 @@ function renderCustomerWorkspace() {
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/customer']}>
+      <MemoryRouter initialEntries={['/customer?tab=history']}>
         <App />
       </MemoryRouter>
     </QueryClientProvider>,

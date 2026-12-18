@@ -7,7 +7,7 @@ import {
 import {
   formatCategorizedFailures,
   formatFailureRate,
-} from '../components/AdminFinancialAnalyticsSection';
+} from '../utils/format';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {

@@ -1,7 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { billerCatalogKeys, fetchAdminBillers, type BillerServiceDetails } from '../api/billers';
-import { ApiError } from '../api/client';
 import {
   FEE_SERVICE_CATEGORIES,
   createServicePromotion,
@@ -13,16 +12,9 @@ import {
   type FeeServiceCategory,
   type PromotionView,
 } from '../api/fees';
-import { formatEgp } from './PaymentReceiptCard';
-
-function formatError(err: unknown): string {
-  if (err instanceof ApiError || err instanceof Error) {
-    return err.message;
-  }
-  return 'An unexpected error occurred.';
-}
-
-type PromotionStatus = 'Active' | 'Scheduled' | 'Ended' | 'Disabled';
+import { formatEgp, formatError, formatUtcTimestamp } from '../utils/format';
+import { getPromotionStatusBadgeClasses, type PromotionStatus } from '../utils/statusStyles';
+import { ConfirmDialog } from './ui/ConfirmDialog';
 
 function getPromotionStatus(promotion: PromotionView, nowMs = Date.now()): PromotionStatus {
   if (!promotion.isEnabled) return 'Disabled';
@@ -31,19 +23,6 @@ function getPromotionStatus(promotion: PromotionView, nowMs = Date.now()): Promo
   if (Number.isFinite(startMs) && nowMs < startMs) return 'Scheduled';
   if (Number.isFinite(endMs) && nowMs >= endMs) return 'Ended';
   return 'Active';
-}
-
-const STATUS_BADGE_CLASSES: Record<PromotionStatus, string> = {
-  Active: 'bg-emerald-50 text-emerald-700',
-  Scheduled: 'bg-amber-50 text-amber-700',
-  Ended: 'bg-slate-100 text-slate-600',
-  Disabled: 'bg-rose-50 text-rose-700',
-};
-
-function formatDateTime(iso: string): string {
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return iso;
-  return new Date(ms).toLocaleString();
 }
 
 function resolveDefaultCategory(service: BillerServiceDetails | undefined): FeeServiceCategory {
@@ -82,6 +61,7 @@ export function AdminPromotionsAndFeeQuoteSection() {
   const [endsAt, setEndsAt] = useState('');
   const [promoFormError, setPromoFormError] = useState<string | null>(null);
   const [promoActionError, setPromoActionError] = useState<string | null>(null);
+  const [confirmDeletePromo, setConfirmDeletePromo] = useState<PromotionView | null>(null);
 
   const selectedService = services.find((s) => s.serviceId === activeServiceId);
   const [quoteCategoryOverride, setQuoteCategoryOverride] = useState<FeeServiceCategory | null>(
@@ -227,7 +207,7 @@ export function AdminPromotionsAndFeeQuoteSection() {
                 setQuoteCategoryOverride(null);
                 setQuoteResult(null);
               }}
-              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
             >
               {services.map((service) => (
                 <option key={service.serviceId} value={service.serviceId}>
@@ -256,7 +236,7 @@ export function AdminPromotionsAndFeeQuoteSection() {
                   value={promoName}
                   onChange={(e) => setPromoName(e.target.value)}
                   placeholder="e.g. Summer Zero Fee"
-                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
                 />
               </div>
               <div>
@@ -271,7 +251,7 @@ export function AdminPromotionsAndFeeQuoteSection() {
                   type="datetime-local"
                   value={startsAt}
                   onChange={(e) => setStartsAt(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
                 />
               </div>
               <div>
@@ -286,7 +266,7 @@ export function AdminPromotionsAndFeeQuoteSection() {
                   type="datetime-local"
                   value={endsAt}
                   onChange={(e) => setEndsAt(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
                 />
               </div>
               <div className="flex items-end">
@@ -337,20 +317,20 @@ export function AdminPromotionsAndFeeQuoteSection() {
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-sm font-medium text-slate-900">{promo.name}</span>
                           <span
-                            className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_BADGE_CLASSES[status]}`}
+                            className={`rounded-full border px-2 py-0.5 text-xs font-medium ${getPromotionStatusBadgeClasses(status)}`}
                           >
                             {status}
                           </span>
                         </div>
                         <p className="mt-0.5 text-xs text-slate-600">
-                          {formatDateTime(promo.startsAt)} – {formatDateTime(promo.endsAt)}
+                          {formatUtcTimestamp(promo.startsAt)} – {formatUtcTimestamp(promo.endsAt)}
                         </p>
                       </div>
                       {promo.isEnabled && (
                         <button
                           type="button"
                           disabled={disablePromotionMutation.isPending}
-                          onClick={() => disablePromotionMutation.mutate(promo.id)}
+                          onClick={() => setConfirmDeletePromo(promo)}
                           className="rounded-md border border-rose-200 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50"
                         >
                           Delete Promotion
@@ -380,7 +360,7 @@ export function AdminPromotionsAndFeeQuoteSection() {
                   id="quote-fee-category"
                   value={quoteCategory}
                   onChange={(e) => setQuoteCategoryOverride(e.target.value as FeeServiceCategory)}
-                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
                 >
                   {FEE_SERVICE_CATEGORIES.map((category) => (
                     <option key={category} value={category}>
@@ -402,14 +382,14 @@ export function AdminPromotionsAndFeeQuoteSection() {
                   step="0.01"
                   value={billAmountInput}
                   onChange={(e) => setBillAmountInput(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
                 />
               </div>
               <div className="flex items-end">
                 <button
                   type="submit"
                   disabled={quoteMutation.isPending}
-                  className="w-full rounded-md bg-slate-900 px-4 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                  className="w-full rounded-md bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:opacity-50"
                 >
                   {quoteMutation.isPending ? 'Calculating...' : 'Preview Fee Quote'}
                 </button>
@@ -457,6 +437,23 @@ export function AdminPromotionsAndFeeQuoteSection() {
           </form>
         </div>
       )}
+      <ConfirmDialog
+        open={confirmDeletePromo !== null}
+        title="Delete Promotion"
+        description={
+          confirmDeletePromo
+            ? `Delete promotion "${confirmDeletePromo.name}"? Standard Service Fee rules will apply immediately.`
+            : ''
+        }
+        confirmLabel="Delete Promotion"
+        isPending={disablePromotionMutation.isPending}
+        onCancel={() => setConfirmDeletePromo(null)}
+        onConfirm={() => {
+          if (!confirmDeletePromo) return;
+          disablePromotionMutation.mutate(confirmDeletePromo.id);
+          setConfirmDeletePromo(null);
+        }}
+      />
     </section>
   );
 }

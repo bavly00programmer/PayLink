@@ -78,7 +78,7 @@ function renderAdminWorkspace() {
   return render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <MemoryRouter initialEntries={['/admin']}>
+        <MemoryRouter initialEntries={['/admin?tab=promotions']}>
           <App />
         </MemoryRouter>
       </AuthProvider>
@@ -242,8 +242,13 @@ describe('Admin Service Fee promotions and Fee Quote preview', () => {
     expect(await within(section).findByText('July Zero Fee')).toBeInTheDocument();
     expect(postCount).toBe(1);
 
-    // Delete/disable promotion
+    // Delete/disable promotion with confirmation prompt
     fireEvent.click(within(section).getByRole('button', { name: /delete promotion/i }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /cancel/i }));
+    expect(within(section).queryByText('Disabled')).not.toBeInTheDocument();
+
+    fireEvent.click(within(section).getByRole('button', { name: /delete promotion/i }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /delete promotion/i }));
     await waitFor(() => {
       expect(within(section).getByText('Disabled')).toBeInTheDocument();
     });

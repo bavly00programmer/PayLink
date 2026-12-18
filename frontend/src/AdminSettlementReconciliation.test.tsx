@@ -110,7 +110,7 @@ function renderAdminWorkspace() {
   return render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <MemoryRouter initialEntries={['/admin']}>
+        <MemoryRouter initialEntries={['/admin?tab=reconciliation']}>
           <App />
         </MemoryRouter>
       </AuthProvider>

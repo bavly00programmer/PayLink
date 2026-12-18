@@ -1,7 +1,6 @@
 import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { billerCatalogKeys, fetchAdminBillers, type BillerServiceDetails } from '../api/billers';
-import { ApiError } from '../api/client';
 import {
   fetchSettlementJob,
   fetchSettlementReport,
@@ -10,14 +9,7 @@ import {
   submitSettlementJob,
   type SettlementJob,
 } from '../api/reconciliation';
-import { formatEgp } from './PaymentReceiptCard';
-
-function formatError(err: unknown): string {
-  if (err instanceof ApiError || err instanceof Error) {
-    return err.message;
-  }
-  return 'An unexpected error occurred.';
-}
+import { formatEgp, formatError } from '../utils/format';
 
 const JOB_STATUS_BADGE_CLASSES: Record<string, string> = {
   Pending: 'bg-amber-50 text-amber-700',
@@ -194,7 +186,7 @@ export function AdminSettlementReconciliationSection() {
                 id="recon-biller-service-select"
                 value={activeServiceId ?? ''}
                 onChange={(e) => setSelectedServiceId(Number(e.target.value))}
-                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
               >
                 {services.map((service) => (
                   <option key={service.serviceId} value={service.serviceId}>
@@ -215,7 +207,7 @@ export function AdminSettlementReconciliationSection() {
                 type="date"
                 value={settlementDate}
                 onChange={(e) => setSettlementDate(e.target.value)}
-                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
               />
             </div>
             <div>
@@ -231,7 +223,7 @@ export function AdminSettlementReconciliationSection() {
                 value={fileName}
                 onChange={(e) => setFileName(e.target.value)}
                 placeholder="settlement-2026-12-17.csv"
-                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
               />
             </div>
           </div>
@@ -249,7 +241,7 @@ export function AdminSettlementReconciliationSection() {
                 type="file"
                 accept=".csv,text/csv"
                 onChange={(e) => void handleFileChange(e)}
-                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
               />
             </div>
             <div>
@@ -265,7 +257,7 @@ export function AdminSettlementReconciliationSection() {
                 onChange={(e) => setCsvContent(e.target.value)}
                 placeholder={'ExternalPaymentReference,Amount\nPAY-abc123,152.50'}
                 rows={4}
-                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
               />
             </div>
           </div>

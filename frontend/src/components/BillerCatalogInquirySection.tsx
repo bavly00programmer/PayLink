@@ -11,6 +11,7 @@ import {
   type RequiredInputField,
 } from '../api/billers';
 import { ApiError } from '../api/client';
+import { formatEgp } from '../utils/format';
 import {
   fetchPaymentByReference,
   initiatePayment,
@@ -78,10 +79,6 @@ function validateCustomerInputs(
   }
 
   return errors;
-}
-
-function formatEgp(amount: number): string {
-  return `EGP ${amount.toFixed(2)}`;
 }
 
 function generateIdempotencyKey(): string {

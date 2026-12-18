@@ -2,11 +2,9 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { agentKeys, fetchAgentCommissions, type AgentCommissionResult } from '../api/agents';
 import { fetchPayments, paymentKeys, type PaymentResponse } from '../api/payments';
-import {
-  formatEgp,
-  getStatusBadgeClasses,
-  PaymentReceiptCard,
-} from './PaymentReceiptCard';
+import { PaymentReceiptCard } from './PaymentReceiptCard';
+import { formatEgp } from '../utils/format';
+import { getPaymentStatusBadgeClasses } from '../utils/statusStyles';
 
 function formatPaymentDate(payment: PaymentResponse): string {
   const firstOccurredAt = payment.history[0]?.occurredAt;
@@ -116,7 +114,7 @@ export function AgentPaymentHistorySection() {
                     </td>
                     <td className="py-3 pr-4">
                       <span
-                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getStatusBadgeClasses(
+                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getPaymentStatusBadgeClasses(
                           payment.status,
                         )}`}
                       >

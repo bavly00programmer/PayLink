@@ -94,7 +94,7 @@ function makeCustomers(): MockCustomer[] {
   ];
 }
 
-function renderSupportWorkspace() {
+function renderSupportWorkspace(initialPath = '/support') {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -105,7 +105,7 @@ function renderSupportWorkspace() {
   return render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <MemoryRouter initialEntries={['/support']}>
+        <MemoryRouter initialEntries={[initialPath]}>
           <App />
         </MemoryRouter>
       </AuthProvider>
@@ -244,6 +244,11 @@ describe('Support refund review & approval workspace', () => {
       target: { value: 'Biller confirmed the charge was valid' },
     });
     fireEvent.click(within(secondRow).getByRole('button', { name: 'Reject Refund' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(within(queue).getByText('PAY-300')).toBeInTheDocument();
+
+    fireEvent.click(within(secondRow).getByRole('button', { name: 'Reject Refund' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Reject Refund' }));
 
     await waitFor(() => {
       expect(within(queue).queryByText('PAY-300')).not.toBeInTheDocument();
@@ -287,13 +292,18 @@ describe('Support refund review & approval workspace', () => {
       return jsonResponse({ message: `Unhandled ${method} ${path}` }, 404);
     });
 
-    renderSupportWorkspace();
+    renderSupportWorkspace('/support?tab=customers');
 
     const accounts = await screen.findByRole('region', { name: 'Customer Accounts' });
     const aliceRow = (await within(accounts).findByText('alice@paylink.test')).closest('tr')!;
     const bobRow = within(accounts).getByText('bob@paylink.test').closest('tr')!;
 
     fireEvent.click(within(aliceRow).getByRole('button', { name: /^Block$/i }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Cancel$/i }));
+    expect(within(aliceRow).getByText('Active')).toBeInTheDocument();
+
+    fireEvent.click(within(aliceRow).getByRole('button', { name: /^Block$/i }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /block customer/i }));
     await waitFor(() => {
       expect(within(aliceRow).getByText('Blocked')).toBeInTheDocument();
     });

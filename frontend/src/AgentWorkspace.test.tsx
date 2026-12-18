@@ -80,7 +80,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function renderAgentWorkspace() {
+function renderAgentWorkspace(initialPath = '/agent') {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
@@ -91,7 +91,7 @@ function renderAgentWorkspace() {
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/agent']}>
+      <MemoryRouter initialEntries={[initialPath]}>
         <App />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -237,6 +237,8 @@ describe('Agent Role Workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: /find customer/i }));
     await screen.findByText('Nadia Hassan');
 
+    fireEvent.click(screen.getByRole('tab', { name: /pay on behalf/i }));
+
     const meterInput = await screen.findByLabelText(/meter number/i);
     fireEvent.change(meterInput, { target: { value: 'MTR-9001' } });
     fireEvent.click(screen.getByRole('button', { name: /run bill inquiry/i }));
@@ -286,7 +288,7 @@ describe('Agent Role Workspace', () => {
       return jsonResponse({ message: `Unhandled ${url}` }, 404);
     });
 
-    renderAgentWorkspace();
+    renderAgentWorkspace('/agent?tab=history');
 
     const historyHeading = await screen.findByRole('heading', { name: /agent payment history/i });
     const historySection = historyHeading.closest('section')!;
