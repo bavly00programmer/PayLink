@@ -16,12 +16,17 @@ const AGENT_ACCOUNT: AccountSummary = {
   verificationLevel: null,
 };
 
-const TARGET_CUSTOMER: AccountSummary = {
+const TARGET_CUSTOMER = {
   userId: 'cust-42',
   email: 'nadia@paylink.test',
   fullName: 'Nadia Hassan',
   accountType: 'Customer',
-  verificationLevel: 'Verified',
+  verificationLevel: 'Verified' as const,
+  availableBalance: 500,
+  heldBalance: 0,
+  currency: 'EGP',
+  isBlocked: false,
+  blockedUntilUtc: null,
 };
 
 const SAMPLE_BILLERS: BillerSummary[] = [
@@ -61,6 +66,8 @@ const AGENT_PAYMENTS: PaymentResponse[] = [
   {
     reference: 'PAY-AG-500',
     customerId: 'cust-42',
+    customerName: 'Nadia Hassan',
+    customerEmail: 'nadia@paylink.test',
     billerServiceId: 10,
     billAmount: 200,
     feeAmount: 10,
@@ -105,7 +112,8 @@ describe('Agent Role Workspace', () => {
     vi.restoreAllMocks();
   });
 
-  it('looks up a target customer by email or ID and submits an agent cash top-up with confirmation', async () => {
+  it('looks up a target customer by email or ID, shows balance, and refreshes balance after top-up', async () => {
+    let customerBalance = 500;
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : input.toString();
 
@@ -113,17 +121,20 @@ describe('Agent Role Workspace', () => {
       if (url === '/api/billers') return jsonResponse([]);
       if (url === '/api/payments') return jsonResponse([]);
       if (url === '/api/agents/commissions') return jsonResponse([]);
+      if (url === '/api/wallet') return jsonResponse({ ownerUserId: 'agent-1', currency: 'EGP', availableBalance: 0, heldBalance: 0 });
+      if (url === '/api/wallet/ledger') return jsonResponse([]);
       if (url.startsWith('/api/agents/customers/lookup?')) {
         const params = new URLSearchParams(url.split('?')[1]);
         const query = params.get('query');
         if (query === 'nadia@paylink.test' || query === 'cust-42') {
-          return jsonResponse(TARGET_CUSTOMER);
+          return jsonResponse({ ...TARGET_CUSTOMER, availableBalance: customerBalance });
         }
         return jsonResponse({ message: 'Not found' }, 404);
       }
       if (url === '/api/agents/wallet-top-ups' && init?.method === 'POST') {
         const body = JSON.parse(String(init.body));
         expect(body).toEqual({ customerId: 'cust-42', amount: 250 });
+        customerBalance += 250;
         return jsonResponse({
           reference: 'TOPUP-AGENT-99',
           amount: 250,
@@ -142,14 +153,14 @@ describe('Agent Role Workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: /find customer/i }));
 
     expect(await screen.findByText('Nadia Hassan')).toBeInTheDocument();
-    expect(screen.getByText(/cust-42/)).toBeInTheDocument();
+    expect(screen.getByText(/EGP 500\.00/)).toBeInTheDocument();
 
     const amountInput = screen.getByLabelText(/cash top-up amount/i);
     fireEvent.change(amountInput, { target: { value: '250' } });
     fireEvent.click(screen.getByRole('button', { name: /submit cash top-up/i }));
 
     expect(await screen.findByText(/TOPUP-AGENT-99/)).toBeInTheDocument();
-    expect(screen.getByText(/EGP 250\.00/)).toBeInTheDocument();
+    expect(await screen.findByText(/EGP 750\.00/)).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/agents/wallet-top-ups',
       expect.objectContaining({ method: 'POST' }),
@@ -210,8 +221,13 @@ describe('Agent Role Workspace', () => {
       }
       if (url === '/api/payments/PAY-AG-NEW/notifications') return jsonResponse([]);
       if (url === '/api/agents/commissions') return jsonResponse([]);
+      if (url === '/api/wallet') return jsonResponse({ ownerUserId: 'agent-1', currency: 'EGP', availableBalance: 2.4, heldBalance: 0 });
+      if (url === '/api/wallet/ledger') return jsonResponse([]);
       if (url.startsWith('/api/agents/customers/lookup?')) {
-        return jsonResponse(TARGET_CUSTOMER);
+        return jsonResponse({
+          ...TARGET_CUSTOMER,
+          availableBalance: paymentAttempt >= 2 ? 374 : 500,
+        });
       }
       if (url === '/api/bill-inquiries' && init?.method === 'POST') {
         return jsonResponse({
@@ -244,7 +260,9 @@ describe('Agent Role Workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: /run bill inquiry/i }));
 
     expect(await screen.findByText(/INQ-77/)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^customer id$/i)).toHaveValue('cust-42');
+    expect(screen.queryByLabelText(/^customer id$/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Nadia Hassan')).toBeInTheDocument();
+    expect(screen.getByText(/nadia@paylink\.test/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /pay bill/i }));
     expect(await screen.findByText(/gateway timeout/i)).toBeInTheDocument();
@@ -293,7 +311,9 @@ describe('Agent Role Workspace', () => {
     const historyHeading = await screen.findByRole('heading', { name: /agent payment history/i });
     const historySection = historyHeading.closest('section')!;
     expect(await within(historySection).findByText('PAY-AG-500')).toBeInTheDocument();
-    expect(within(historySection).getByText('cust-42')).toBeInTheDocument();
+    expect(within(historySection).getByText('Nadia Hassan')).toBeInTheDocument();
+    expect(within(historySection).getByText('nadia@paylink.test')).toBeInTheDocument();
+    expect(within(historySection).queryByText('cust-42')).not.toBeInTheDocument();
     expect(within(historySection).getByText('EGP 210.00')).toBeInTheDocument();
     expect(within(historySection).getAllByText(/EGP 2\.50/).length).toBeGreaterThan(0);
     expect(within(historySection).getByText('Credited')).toBeInTheDocument();
@@ -366,5 +386,131 @@ describe('Agent Role Workspace', () => {
     const closeButton = within(historySection).getByRole('button', { name: 'Close Receipt' });
     fireEvent.click(closeButton);
     expect(within(historySection).queryByRole('region', { name: 'Payment Receipt' })).not.toBeInTheDocument();
+  });
+
+  it('includes an Agent Wallet & Ledger tab that refreshes when payments complete', async () => {
+    let agentBalance = 0;
+    let ledgerEntries: Array<{
+      id: number;
+      amount: number;
+      entryType: string;
+      balanceBucket: string;
+      referenceType: string;
+      referenceId: string;
+      createdAtUtc: string;
+    }> = [];
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+
+      if (url === '/api/accounts/me') return jsonResponse(AGENT_ACCOUNT);
+      if (url === '/api/billers') return jsonResponse(SAMPLE_BILLERS);
+      if (url === '/api/payments' && init?.method === 'POST') {
+        agentBalance = 4;
+        ledgerEntries = [
+          {
+            id: 1,
+            amount: 4,
+            entryType: 'Commission',
+            balanceBucket: 'Available',
+            referenceType: 'Commission',
+            referenceId: 'PAY-AG-COMM-1',
+            createdAtUtc: '2026-12-18T14:20:00Z',
+          },
+        ];
+        return jsonResponse({
+          reference: 'PAY-AG-COMM-1',
+          customerId: 'cust-42',
+          billerServiceId: 10,
+          billAmount: 100,
+          feeAmount: 10,
+          totalAmount: 110,
+          status: 'Completed',
+          history: [{ status: 'Completed', occurredAt: '2026-12-18T14:20:00Z' }],
+        });
+      }
+      if (url === '/api/payments') return jsonResponse([]);
+      if (url === '/api/payments/PAY-AG-COMM-1/notifications') return jsonResponse([]);
+      if (url === '/api/agents/commissions') return jsonResponse([]);
+      if (url === '/api/wallet') {
+        return jsonResponse({
+          ownerUserId: 'agent-1',
+          currency: 'EGP',
+          availableBalance: agentBalance,
+          heldBalance: 0,
+        });
+      }
+      if (url === '/api/wallet/ledger') return jsonResponse(ledgerEntries);
+      if (url.startsWith('/api/agents/customers/lookup?')) return jsonResponse(TARGET_CUSTOMER);
+      if (url === '/api/bill-inquiries' && init?.method === 'POST') {
+        return jsonResponse({
+          billerServiceId: 10,
+          billerCode: 'ELEC',
+          serviceCode: 'ELEC-PRE',
+          billAmount: 100,
+          feeAmount: 10,
+          totalAmount: 110,
+          externalReference: 'INQ-COMM',
+          promotionApplied: false,
+          promotionName: null,
+        });
+      }
+
+      return jsonResponse({ message: `Unhandled ${url}` }, 404);
+    });
+
+    renderAgentWorkspace();
+
+    const lookupInput = await screen.findByLabelText(/customer email or id/i);
+    fireEvent.change(lookupInput, { target: { value: 'nadia@paylink.test' } });
+    fireEvent.click(screen.getByRole('button', { name: /find customer/i }));
+    await screen.findByText('Nadia Hassan');
+
+    fireEvent.click(screen.getByRole('tab', { name: /agent wallet & ledger/i }));
+    expect((await screen.findAllByText('EGP 0.00')).length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(screen.getByRole('tab', { name: /pay on behalf/i }));
+    fireEvent.change(await screen.findByLabelText(/meter number/i), { target: { value: 'MTR-1' } });
+    fireEvent.click(screen.getByRole('button', { name: /run bill inquiry/i }));
+    await screen.findByText(/INQ-COMM/);
+    fireEvent.click(screen.getByRole('button', { name: /pay bill/i }));
+    await screen.findByText(/PAY-AG-COMM-1/);
+
+    fireEvent.click(screen.getByRole('tab', { name: /agent wallet & ledger/i }));
+    expect(await screen.findByText('EGP 4.00')).toBeInTheDocument();
+    expect(screen.getByText('Commission')).toBeInTheDocument();
+    expect(screen.getByText('PAY-AG-COMM-1')).toBeInTheDocument();
+  });
+
+  it('disables cash top-up and pay-on-behalf actions when the looked-up customer is blocked', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/accounts/me') return jsonResponse(AGENT_ACCOUNT);
+      if (url === '/api/billers') return jsonResponse(SAMPLE_BILLERS);
+      if (url === '/api/payments') return jsonResponse([]);
+      if (url === '/api/agents/commissions') return jsonResponse([]);
+      if (url.startsWith('/api/agents/customers/lookup?')) {
+        return jsonResponse({
+          ...TARGET_CUSTOMER,
+          isBlocked: true,
+          blockedUntilUtc: '2026-12-20T00:00:00Z',
+        });
+      }
+      return jsonResponse({ message: `Unhandled ${url}` }, 404);
+    });
+
+    renderAgentWorkspace();
+
+    const lookupInput = await screen.findByLabelText(/customer email or id/i);
+    fireEvent.change(lookupInput, { target: { value: 'nadia@paylink.test' } });
+    fireEvent.click(screen.getByRole('button', { name: /find customer/i }));
+
+    expect(await screen.findByText('Blocked')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /submit cash top-up/i })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('tab', { name: /pay on behalf/i }));
+    expect(await screen.findByText(/blocked — actions disabled/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/direct bill amount/i), { target: { value: '100' } });
+    expect(screen.getByRole('button', { name: /pay bill/i })).toBeDisabled();
   });
 });

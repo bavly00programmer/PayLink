@@ -126,4 +126,63 @@ public sealed class AdminCustomersEndpointTests : IClassFixture<AccountBlockingA
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
+
+    [Fact]
+    public async Task Get_admin_agents_enforces_admin_only_authorization()
+    {
+        await _factory.ResetDatabasesAsync();
+        using var anonClient = _factory.CreateClient();
+        using var customerClient = _factory.CreateRoleClient("Customer", "cust-1");
+        using var agentClient = _factory.CreateRoleClient("Agent", "agent-1");
+        using var supportClient = _factory.CreateRoleClient("SupportEmployee", "support-1");
+        using var adminClient = _factory.CreateRoleClient("Admin", "admin-1");
+
+        using var anonResp = await anonClient.GetAsync("/admin/accounts/agents");
+        Assert.Equal(HttpStatusCode.Unauthorized, anonResp.StatusCode);
+
+        using var custResp = await customerClient.GetAsync("/admin/accounts/agents");
+        Assert.Equal(HttpStatusCode.Forbidden, custResp.StatusCode);
+
+        using var agentResp = await agentClient.GetAsync("/admin/accounts/agents");
+        Assert.Equal(HttpStatusCode.Forbidden, agentResp.StatusCode);
+
+        using var supportResp = await supportClient.GetAsync("/admin/accounts/agents");
+        Assert.Equal(HttpStatusCode.Forbidden, supportResp.StatusCode);
+
+        using var adminResp = await adminClient.GetAsync("/admin/accounts/agents");
+        Assert.Equal(HttpStatusCode.OK, adminResp.StatusCode);
+    }
+
+    [Fact]
+    public async Task Get_admin_agents_lists_provisioned_agents_with_terminal_code()
+    {
+        await _factory.ResetDatabasesAsync();
+        using var anonClient = _factory.CreateClient();
+        using var adminClient = _factory.CreateRoleClient("Admin", "admin-1");
+
+        using var custResp = await anonClient.PostAsJsonAsync(
+            "/accounts/customers",
+            new RegisterCustomerRequest("cust@paylink.test", "+201000000210", "Cust User", "Pass!1234"));
+        Assert.Equal(HttpStatusCode.Created, custResp.StatusCode);
+
+        using var agent1Resp = await adminClient.PostAsJsonAsync(
+            "/admin/accounts/agents",
+            new CreateAgentRequest("agent1@paylink.test", "+201000000211", "Agent One", "Pass!1234", "TERM-101"));
+        Assert.Equal(HttpStatusCode.Created, agent1Resp.StatusCode);
+        var agent1 = await agent1Resp.Content.ReadFromJsonAsync<AccountCreatedResult>();
+        Assert.NotNull(agent1);
+
+        using var agent2Resp = await adminClient.PostAsJsonAsync(
+            "/admin/accounts/agents",
+            new CreateAgentRequest("agent2@paylink.test", "+201000000212", "Agent Two", "Pass!1234", "TERM-102"));
+        Assert.Equal(HttpStatusCode.Created, agent2Resp.StatusCode);
+        var agent2 = await agent2Resp.Content.ReadFromJsonAsync<AccountCreatedResult>();
+        Assert.NotNull(agent2);
+
+        var agents = await adminClient.GetFromJsonAsync<List<AdminAgentSummaryDto>>("/admin/accounts/agents", JsonOptions);
+        Assert.NotNull(agents);
+        Assert.Equal(2, agents.Count);
+        Assert.Contains(agents, a => a.UserId == agent1.UserId && a.Email == "agent1@paylink.test" && a.TerminalCode == "TERM-101");
+        Assert.Contains(agents, a => a.UserId == agent2.UserId && a.Email == "agent2@paylink.test" && a.TerminalCode == "TERM-102");
+    }
 }

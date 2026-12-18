@@ -8,6 +8,7 @@ import {
   type WalletTopUpResult,
 } from '../api/wallet';
 
+import { useAuth } from '../auth/useAuth';
 import { formatMoney, formatUtcTimestamp } from '../utils/format';
 
 function ErrorAlert({ message, className = '' }: { message: string; className?: string }) {
@@ -23,6 +24,7 @@ function ErrorAlert({ message, className = '' }: { message: string; className?: 
 
 /** Customer Wallet overview displaying current balance, currency, simulated-card top-up, and ledger. */
 export function CustomerWalletSection() {
+  const { account } = useAuth();
   const queryClient = useQueryClient();
   const [amountInput, setAmountInput] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
@@ -54,6 +56,8 @@ export function CustomerWalletSection() {
   });
 
   const currency = balanceQuery.data?.currency ?? 'EGP';
+  const verificationTier = account?.verificationLevel ?? 'Basic';
+  const dailyLimitLabel = verificationTier === 'Verified' ? '30,000 EGP/day' : '5,000 EGP/day';
 
   function handleTopUpSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -120,6 +124,27 @@ export function CustomerWalletSection() {
             </div>
           )}
         </div>
+
+        <dl className="mt-5 grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-3">
+          <div>
+            <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
+              Verification Tier
+            </dt>
+            <dd className="mt-1 text-sm font-semibold text-slate-900">{verificationTier}</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
+              Daily Payment Limit
+            </dt>
+            <dd className="mt-1 text-sm font-semibold text-slate-900">{dailyLimitLabel}</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
+              Single-Payment Bounds
+            </dt>
+            <dd className="mt-1 text-sm font-semibold text-slate-900">5–10,000 EGP</dd>
+          </div>
+        </dl>
 
         <form onSubmit={handleTopUpSubmit} noValidate className="mt-6 border-t border-slate-100 pt-5">
           <h3 className="text-sm font-semibold text-slate-900">Simulated-Card Top-Up</h3>

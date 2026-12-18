@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Options;
 using PayLink.Api.Integrations;
+using PayLink.Modules.Accounts.Application.Accounts;
 using PayLink.Modules.BillerCatalog.Application.Catalog;
 using PayLink.Modules.BillerCatalog.Domain.Billers;
 using PayLink.Modules.FeesAndCommissions.Application.Contracts;
@@ -33,9 +34,14 @@ public sealed record PaymentResponse(
     IReadOnlyList<PaymentHistoryItem> History,
     string? FailureReason = null,
     string? BillerName = null,
-    string? ServiceName = null)
+    string? ServiceName = null,
+    string? CustomerName = null,
+    string? CustomerEmail = null)
 {
-    public static PaymentResponse From(Payment p, BillerServiceDetails? service = null) => new(
+    public static PaymentResponse From(
+        Payment p,
+        BillerServiceDetails? service = null,
+        AccountIdentityDto? customer = null) => new(
         p.Reference,
         p.CustomerId,
         p.BillerServiceId,
@@ -46,7 +52,9 @@ public sealed record PaymentResponse(
         p.History.Select(h => new PaymentHistoryItem(h.Status.ToString(), h.OccurredAt)).ToList(),
         p.FailureReason,
         service?.BillerName,
-        service?.Name);
+        service?.Name,
+        customer?.FullName,
+        customer?.Email);
 }
 
 public static class PaymentEndpoints
@@ -108,6 +116,7 @@ public static class PaymentEndpoints
             ClaimsPrincipal user,
             IPaymentReader reader,
             IAdminBillerCatalogReader adminCatalog,
+            IAccountManagementService accounts,
             CancellationToken cancellationToken) =>
         {
             var userId = GetUserId(user);
@@ -124,7 +133,16 @@ public static class PaymentEndpoints
 
             var billers = await adminCatalog.GetAllBillersAsync(cancellationToken);
             var servicesById = billers.SelectMany(b => b.Services).ToDictionary(s => s.ServiceId);
-            return Results.Ok(payments.Select(p => PaymentResponse.From(p, servicesById.GetValueOrDefault(p.BillerServiceId))).ToList());
+            var customersById = await accounts.GetAccountIdentitiesAsync(
+                payments.Select(p => p.CustomerId),
+                cancellationToken);
+
+            return Results.Ok(payments
+                .Select(p => PaymentResponse.From(
+                    p,
+                    servicesById.GetValueOrDefault(p.BillerServiceId),
+                    customersById.GetValueOrDefault(p.CustomerId)))
+                .ToList());
         })
         .WithName("GetPayments")
         .RequireAuthorization(policy => policy.RequireRole("Customer", "Agent"));

@@ -1,13 +1,14 @@
 import { useState, type FormEvent } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   adminAccountKeys,
   createAgentAccount,
   createSupportEmployeeAccount,
+  fetchAdminAgents,
   upgradeCustomerVerification,
   type AdminCustomerSummary,
 } from '../api/adminAccounts';
-import { formatError } from '../utils/format';
+import { formatError, formatUtcTimestamp } from '../utils/format';
 import { CustomerSearchAndBlockTable } from './CustomerSearchAndBlockTable';
 
 /**
@@ -33,6 +34,11 @@ export function AdminCustomerAndAgentSection() {
   const [supportPassword, setSupportPassword] = useState('');
   const [supportStatus, setSupportStatus] = useState<string | null>(null);
   const [supportError, setSupportError] = useState<string | null>(null);
+
+  const agentsQuery = useQuery({
+    queryKey: adminAccountKeys.agents,
+    queryFn: ({ signal }) => fetchAdminAgents(signal),
+  });
 
   const verifyMutation = useMutation({
     mutationFn: (customer: AdminCustomerSummary) =>
@@ -61,13 +67,14 @@ export function AdminCustomerAndAgentSection() {
       setAgentStatus(null);
       setAgentError(null);
     },
-    onSuccess: (created) => {
+    onSuccess: async (created) => {
       setAgentStatus(`Agent ${created.fullName} (${created.email}) created.`);
       setAgentFullName('');
       setAgentEmail('');
       setAgentPhoneNumber('');
       setAgentPassword('');
       setTerminalCode('');
+      await queryClient.invalidateQueries({ queryKey: adminAccountKeys.agents });
     },
     onError: (err) => setAgentError(formatError(err)),
   });
@@ -291,6 +298,57 @@ export function AdminCustomerAndAgentSection() {
           </p>
         ) : null}
       </form>
+
+      <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
+        <div>
+          <h3 className="text-sm font-semibold text-slate-900">Provisioned Agents Directory</h3>
+          <p className="mt-0.5 text-xs text-slate-600">
+            All provisioned Agent accounts and their assigned terminal codes.
+          </p>
+        </div>
+
+        {agentsQuery.isLoading ? (
+          <p className="text-sm text-slate-500">Loading provisioned agents...</p>
+        ) : agentsQuery.isError ? (
+          <p role="alert" className="rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-700">
+            {formatError(agentsQuery.error)}
+          </p>
+        ) : (agentsQuery.data?.length ?? 0) === 0 ? (
+          <p className="text-sm text-slate-500">No Agent accounts provisioned yet.</p>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+              <thead>
+                <tr className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="px-4 py-2.5">Agent</th>
+                  <th className="px-4 py-2.5">Phone</th>
+                  <th className="px-4 py-2.5">Terminal Code</th>
+                  <th className="px-4 py-2.5">Created</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {agentsQuery.data?.map((agent) => (
+                  <tr key={agent.userId}>
+                    <td className="px-4 py-2.5">
+                      <p className="font-medium text-slate-900">{agent.fullName}</p>
+                      <p className="text-xs text-slate-600">{agent.email}</p>
+                    </td>
+                    <td className="px-4 py-2.5 text-xs text-slate-700">
+                      {agent.phoneNumber ?? '—'}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-xs font-semibold text-slate-900">
+                      {agent.terminalCode}
+                    </td>
+                    <td className="px-4 py-2.5 text-xs text-slate-600">
+                      {formatUtcTimestamp(agent.createdAtUtc)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
 
       <form
         onSubmit={handleCreateSupportSubmit}

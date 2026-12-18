@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using PayLink.Modules.Accounts.Application.Accounts;
+using PayLink.Modules.Accounts.Application.Wallet;
 using PayLink.Modules.Accounts.Domain.Entities;
 using PayLink.Modules.Accounts.Domain.Enums;
 using PayLink.Modules.Accounts.Infrastructure.Persistence;
@@ -11,6 +12,7 @@ public sealed class AccountManagementService(
     AccountsDbContext db,
     UserManager<ApplicationUser> userManager,
     RoleManager<IdentityRole> roleManager,
+    IWalletService wallets,
     TimeProvider clock) : IAccountManagementService
 {
     private const string CustomerRole = "Customer";
@@ -195,7 +197,7 @@ public sealed class AccountManagementService(
             customer?.VerificationLevel);
     }
 
-    public async Task<AccountSummaryDto?> LookupCustomerAsync(string query, CancellationToken cancellationToken = default)
+    public async Task<AgentCustomerLookupDto?> LookupCustomerAsync(string query, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(query))
             return null;
@@ -215,12 +217,21 @@ public sealed class AccountManagementService(
         if (customer is null)
             return null;
 
-        return new AccountSummaryDto(
+        var wallet = await wallets.GetBalanceAsync(user.Id, cancellationToken);
+        var nowUtc = clock.GetUtcNow().UtcDateTime;
+        var isBlocked = user.IsBlocked || (user.BlockedUntilUtc.HasValue && user.BlockedUntilUtc.Value > nowUtc);
+
+        return new AgentCustomerLookupDto(
             user.Id,
             user.Email ?? string.Empty,
             user.FullName,
             CustomerRole,
-            customer.VerificationLevel);
+            customer.VerificationLevel,
+            wallet?.AvailableBalance ?? 0m,
+            wallet?.HeldBalance ?? 0m,
+            wallet?.Currency ?? "EGP",
+            isBlocked,
+            user.BlockedUntilUtc);
     }
 
     public async Task<IReadOnlyList<AdminCustomerSummaryDto>> SearchCustomersAsync(
@@ -259,6 +270,44 @@ public sealed class AccountManagementService(
             .ToListAsync(cancellationToken);
 
         return rows;
+    }
+
+    public async Task<IReadOnlyList<AdminAgentSummaryDto>> ListAgentsAsync(CancellationToken cancellationToken = default)
+    {
+        var nowUtc = clock.GetUtcNow().UtcDateTime;
+        return await (
+            from agent in db.AgentProfiles.AsNoTracking()
+            join user in db.Users.AsNoTracking() on agent.UserId equals user.Id
+            orderby agent.CreatedAtUtc descending, user.Email
+            select new AdminAgentSummaryDto(
+                user.Id,
+                user.Email ?? string.Empty,
+                user.FullName,
+                user.PhoneNumber,
+                agent.TerminalCode,
+                user.IsBlocked || (user.BlockedUntilUtc.HasValue && user.BlockedUntilUtc.Value > nowUtc),
+                user.BlockedUntilUtc,
+                agent.CreatedAtUtc))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<string, AccountIdentityDto>> GetAccountIdentitiesAsync(
+        IEnumerable<string> userIds,
+        CancellationToken cancellationToken = default)
+    {
+        var ids = userIds
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (ids.Count == 0)
+            return new Dictionary<string, AccountIdentityDto>(StringComparer.Ordinal);
+
+        var rows = await db.Users.AsNoTracking()
+            .Where(x => ids.Contains(x.Id))
+            .Select(x => new AccountIdentityDto(x.Id, x.Email ?? string.Empty, x.FullName))
+            .ToListAsync(cancellationToken);
+
+        return rows.ToDictionary(x => x.UserId, StringComparer.Ordinal);
     }
 
     private async Task EnsureRoleAsync(string roleName)

@@ -97,6 +97,7 @@ describe('Admin Customer & Agent management', () => {
 
       if (path === '/api/accounts/me') return jsonResponse(ADMIN_ACCOUNT);
       if (path === '/api/admin/billers') return jsonResponse([]);
+      if (path === '/api/admin/accounts/agents') return jsonResponse([]);
       if (path === '/api/admin/customers') {
         const q = (parsed.searchParams.get('query') ?? '').trim().toLowerCase();
         const filtered = q
@@ -217,6 +218,7 @@ describe('Admin Customer & Agent management', () => {
       if (path === '/api/accounts/me') return jsonResponse(ADMIN_ACCOUNT);
       if (path === '/api/admin/billers') return jsonResponse([]);
       if (path === '/api/admin/customers') return jsonResponse([]);
+      if (path === '/api/admin/accounts/agents' && method === 'GET') return jsonResponse([]);
       if (path === '/api/admin/accounts/agents' && method === 'POST') {
         const body = JSON.parse(String(init?.body ?? '{}')) as {
           email: string;
@@ -318,6 +320,7 @@ describe('Admin Customer & Agent management', () => {
       if (path === '/api/accounts/me') return jsonResponse(ADMIN_ACCOUNT);
       if (path === '/api/admin/billers') return jsonResponse([]);
       if (path === '/api/admin/customers') return jsonResponse([]);
+      if (path === '/api/admin/accounts/agents') return jsonResponse([]);
       if (path === '/api/admin/accounts/support-employees' && method === 'POST') {
         const body = JSON.parse(String(init?.body ?? '{}')) as {
           email: string;
@@ -371,5 +374,80 @@ describe('Admin Customer & Agent management', () => {
     );
 
     expect((within(form).getByLabelText(/Support Email/i) as HTMLInputElement).value).toBe('');
+  });
+
+  it('lists provisioned Agents with terminalCode and refreshes when a new Agent is created', async () => {
+    const agents = [
+      {
+        userId: 'agent-1',
+        email: 'existing.agent@paylink.test',
+        fullName: 'Existing Agent',
+        phoneNumber: '+201000000300',
+        terminalCode: 'TERM-101',
+        isBlocked: false,
+        blockedUntilUtc: null,
+        createdAtUtc: '2026-12-18T08:00:00Z',
+      },
+    ];
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      const parsed = new URL(url, 'http://localhost');
+      const path = parsed.pathname;
+      const method = (init?.method ?? 'GET').toUpperCase();
+
+      if (path === '/api/accounts/me') return jsonResponse(ADMIN_ACCOUNT);
+      if (path === '/api/admin/billers') return jsonResponse([]);
+      if (path === '/api/admin/customers') return jsonResponse([]);
+      if (path === '/api/admin/accounts/agents' && method === 'GET') {
+        return jsonResponse([...agents]);
+      }
+      if (path === '/api/admin/accounts/agents' && method === 'POST') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          email: string;
+          phoneNumber: string;
+          fullName: string;
+          password: string;
+          terminalCode: string;
+        };
+        agents.unshift({
+          userId: 'agent-99',
+          email: body.email,
+          fullName: body.fullName,
+          phoneNumber: body.phoneNumber,
+          terminalCode: body.terminalCode,
+          isBlocked: false,
+          blockedUntilUtc: null,
+          createdAtUtc: '2026-12-18T12:00:00Z',
+        });
+        return jsonResponse(
+          {
+            userId: 'agent-99',
+            email: body.email,
+            fullName: body.fullName,
+            accountType: 'Agent',
+          },
+          201,
+        );
+      }
+      return jsonResponse({ message: `Unhandled ${method} ${path}` }, 404);
+    });
+
+    renderAdminWorkspace();
+
+    const directoryHeading = await screen.findByRole('heading', { name: /Provisioned Agents Directory/i });
+    const directorySection = directoryHeading.closest('div')!.parentElement!;
+    expect(await within(directorySection).findByText('Existing Agent')).toBeInTheDocument();
+    expect(within(directorySection).getByText('TERM-101')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Agent Full Name/i), { target: { value: 'New Agent' } });
+    fireEvent.change(screen.getByLabelText(/Agent Email/i), { target: { value: 'new.agent@paylink.test' } });
+    fireEvent.change(screen.getByLabelText(/Agent Phone Number/i), { target: { value: '+201000000309' } });
+    fireEvent.change(screen.getByLabelText(/Agent Password/i), { target: { value: 'Agent!1234' } });
+    fireEvent.change(screen.getByLabelText(/Terminal Code/i), { target: { value: 'TERM-309' } });
+    fireEvent.click(screen.getByRole('button', { name: /Create Agent/i }));
+
+    expect(await within(directorySection).findByText('New Agent')).toBeInTheDocument();
+    expect(within(directorySection).getByText('TERM-309')).toBeInTheDocument();
   });
 });

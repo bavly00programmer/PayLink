@@ -12,6 +12,17 @@ export interface AdminCustomerSummary {
   createdAtUtc: string;
 }
 
+export interface AdminAgentSummary {
+  userId: string;
+  email: string;
+  fullName: string;
+  phoneNumber: string | null;
+  terminalCode: string;
+  isBlocked: boolean;
+  blockedUntilUtc: string | null;
+  createdAtUtc: string;
+}
+
 export interface CreateAgentRequest {
   email: string;
   phoneNumber: string;
@@ -30,7 +41,13 @@ export interface CreateSupportEmployeeRequest {
 export const adminAccountKeys = {
   customers: (query: string) => ['admin', 'customers', query] as const,
   allCustomers: ['admin', 'customers'] as const,
+  agents: ['admin', 'agents'] as const,
 };
+
+/** Lists provisioned Agent accounts with their terminal codes (Admin only). */
+export function fetchAdminAgents(signal?: AbortSignal): Promise<AdminAgentSummary[]> {
+  return apiFetch<AdminAgentSummary[]>('/admin/accounts/agents', { signal });
+}
 
 /** Lists or searches customers for Admin and Support operations. */
 export function fetchAdminCustomers(

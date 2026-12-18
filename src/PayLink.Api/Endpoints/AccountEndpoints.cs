@@ -67,6 +67,16 @@ public static class AccountEndpoints
         .WithName("CreateAgent")
         .RequireAuthorization(policy => policy.RequireRole("Admin"));
 
+        endpoints.MapGet("/admin/accounts/agents", async (
+            IAccountManagementService accounts,
+            CancellationToken cancellationToken) =>
+        {
+            var agents = await accounts.ListAgentsAsync(cancellationToken);
+            return Results.Ok(agents);
+        })
+        .WithName("ListAdminAgents")
+        .RequireAuthorization(policy => policy.RequireRole("Admin"));
+
         endpoints.MapPost("/admin/accounts/support-employees", async (
             CreateSupportEmployeeRequest request,
             ClaimsPrincipal user,

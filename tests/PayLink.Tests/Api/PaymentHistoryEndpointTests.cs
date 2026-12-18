@@ -110,6 +110,33 @@ public sealed class PaymentHistoryEndpointTests : IClassFixture<PaymentHistoryAp
         Assert.Equal(["PAY-AGENT1-NEW", "PAY-AGENT1-OLD"], payments.Select(p => p.Reference).ToArray());
     }
 
+    [Fact]
+    public async Task GetPayments_For_Agent_Includes_CustomerName_And_CustomerEmail()
+    {
+        await _factory.ResetDatabasesAsync();
+        await _factory.SeedCustomersAsync(
+            ("cust-1", "nadia@paylink.eg", "Nadia Hassan"),
+            ("cust-2", "karim@paylink.eg", "Karim Adel"));
+
+        var t1 = new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+        var t2 = new DateTimeOffset(2026, 12, 18, 10, 0, 0, TimeSpan.Zero);
+        await _factory.SeedPaymentsAsync(
+            CreateRecord("PAY-A1", "cust-1", "agent-1", PaymentStatus.Completed, t1),
+            CreateRecord("PAY-A2", "cust-2", "agent-1", PaymentStatus.Completed, t2));
+
+        using var agentClient = _factory.CreateRoleClient("Agent", "agent-1");
+        using var response = await agentClient.GetAsync("/payments");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var payments = await response.Content.ReadFromJsonAsync<List<PaymentResponse>>();
+        Assert.NotNull(payments);
+        Assert.Equal(2, payments.Count);
+        Assert.Equal("Karim Adel", payments[0].CustomerName);
+        Assert.Equal("karim@paylink.eg", payments[0].CustomerEmail);
+        Assert.Equal("Nadia Hassan", payments[1].CustomerName);
+        Assert.Equal("nadia@paylink.eg", payments[1].CustomerEmail);
+    }
+
     private static PaymentRecord CreateRecord(
         string reference,
         string customerId,
@@ -209,6 +236,25 @@ public sealed class PaymentHistoryApiFactory : WebApplicationFactory<Program>
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PaymentProcessingDbContext>();
         db.Payments.AddRange(records);
+        await db.SaveChangesAsync();
+    }
+
+    public async Task SeedCustomersAsync(params (string UserId, string Email, string FullName)[] customers)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AccountsDbContext>();
+        foreach (var (userId, email, fullName) in customers)
+        {
+            db.Users.Add(new ApplicationUser
+            {
+                Id = userId,
+                UserName = email,
+                NormalizedUserName = email.ToUpperInvariant(),
+                Email = email,
+                NormalizedEmail = email.ToUpperInvariant(),
+                FullName = fullName
+            });
+        }
         await db.SaveChangesAsync();
     }
 

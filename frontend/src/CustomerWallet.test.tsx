@@ -44,14 +44,19 @@ function mockCustomerWalletFetch(options: {
   initialBalance: number;
   heldBalance?: number;
   initialLedger: LedgerEntryDto[];
+  verificationLevel?: 'Basic' | 'Verified';
 }) {
   let balance = options.initialBalance;
   const ledger = [...options.initialLedger];
+  const account: AccountSummary = {
+    ...CUSTOMER_ACCOUNT,
+    verificationLevel: options.verificationLevel ?? CUSTOMER_ACCOUNT.verificationLevel,
+  };
 
   return vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     if (url.endsWith('/accounts/me')) {
-      return Promise.resolve(jsonResponse(CUSTOMER_ACCOUNT));
+      return Promise.resolve(jsonResponse(account));
     }
     if (url.endsWith('/wallet')) {
       return Promise.resolve(
@@ -212,5 +217,35 @@ describe('Customer Wallet overview, ledger, and simulated-card top-up', () => {
       '/api/wallet/top-ups',
       expect.objectContaining({ method: 'POST' }),
     );
+  });
+
+  it('displays verification tier, daily limit, and single-payment bounds for Basic and Verified accounts', async () => {
+    mockCustomerWalletFetch({
+      initialBalance: 100,
+      initialLedger: [],
+      verificationLevel: 'Basic',
+    });
+
+    const firstRender = renderCustomerWorkspace();
+    expect(await screen.findByText('EGP 100.00')).toBeInTheDocument();
+    const basicWalletSection = screen.getByRole('heading', { name: /^wallet$/i }).closest('section')!;
+    expect(within(basicWalletSection).getByText('Basic')).toBeInTheDocument();
+    expect(within(basicWalletSection).getByText(/5,000 EGP\/day/i)).toBeInTheDocument();
+    expect(within(basicWalletSection).getByText(/5–10,000 EGP/i)).toBeInTheDocument();
+    firstRender.unmount();
+
+    vi.restoreAllMocks();
+    mockCustomerWalletFetch({
+      initialBalance: 100,
+      initialLedger: [],
+      verificationLevel: 'Verified',
+    });
+
+    renderCustomerWorkspace();
+    expect(await screen.findByText('EGP 100.00')).toBeInTheDocument();
+    const verifiedWalletSection = screen.getByRole('heading', { name: /^wallet$/i }).closest('section')!;
+    expect(within(verifiedWalletSection).getByText('Verified')).toBeInTheDocument();
+    expect(within(verifiedWalletSection).getByText(/30,000 EGP\/day/i)).toBeInTheDocument();
+    expect(within(verifiedWalletSection).getByText(/5–10,000 EGP/i)).toBeInTheDocument();
   });
 });

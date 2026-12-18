@@ -28,6 +28,8 @@ export interface InitiatePaymentRequest {
 export interface PaymentResponse {
   reference: string;
   customerId: string;
+  customerName?: string | null;
+  customerEmail?: string | null;
   billerServiceId: number;
   billerName?: string | null;
   serviceName?: string | null;

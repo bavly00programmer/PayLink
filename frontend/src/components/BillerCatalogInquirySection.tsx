@@ -24,9 +24,10 @@ import {
   paymentKeys,
   type PaymentResponse,
 } from '../api/payments';
-import { agentKeys } from '../api/agents';
+import { agentKeys, type AgentCustomerLookupResult } from '../api/agents';
 import { walletKeys } from '../api/wallet';
 import { useAuth } from '../auth/useAuth';
+import { formatMoney } from '../utils/format';
 import { PaymentReceiptCard } from './PaymentReceiptCard';
 
 function resolveInputType(dataType: string): 'text' | 'number' | 'tel' | 'email' | 'date' {
@@ -98,12 +99,14 @@ function generateIdempotencyKey(): string {
 }
 
 interface BillerCatalogInquirySectionProps {
-  selectedCustomerId?: string | null;
+  selectedCustomer?: AgentCustomerLookupResult | null;
+  onCustomerBalanceRefresh?: () => void;
 }
 
 /** Biller Catalog browser, dynamic Customer Input form, live Bill Inquiry, and idempotent payment panel. */
 export function BillerCatalogInquirySection({
-  selectedCustomerId,
+  selectedCustomer = null,
+  onCustomerBalanceRefresh,
 }: BillerCatalogInquirySectionProps = {}) {
   const { account } = useAuth();
   const queryClient = useQueryClient();
@@ -117,7 +120,6 @@ export function BillerCatalogInquirySection({
   const [inquiryResult, setInquiryResult] = useState<BillInquiryResult | null>(null);
 
   const [directBillAmount, setDirectBillAmount] = useState<string>('');
-  const [agentCustomerId, setAgentCustomerId] = useState<string>('');
   const [paymentError, setPaymentError] = useState<{ message: string; retryable: boolean } | null>(
     null,
   );
@@ -126,10 +128,9 @@ export function BillerCatalogInquirySection({
   const refreshedPaymentRefs = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    if (!isAgent || selectedCustomerId === undefined) return;
-    setAgentCustomerId(selectedCustomerId ?? '');
+    if (!isAgent) return;
     clearPaymentErrorState();
-  }, [isAgent, selectedCustomerId]);
+  }, [isAgent, selectedCustomer?.userId]);
 
   const billersQuery = useQuery({
     queryKey: billerCatalogKeys.activeBillers,
@@ -231,8 +232,9 @@ export function BillerCatalogInquirySection({
       void queryClient.invalidateQueries({ queryKey: walletKeys.ledger });
       void queryClient.invalidateQueries({ queryKey: paymentKeys.list });
       void queryClient.invalidateQueries({ queryKey: agentKeys.commissions });
+      onCustomerBalanceRefresh?.();
     },
-    [queryClient],
+    [queryClient, onCustomerBalanceRefresh],
   );
 
   function isRetryablePaymentError(error: unknown): boolean {
@@ -355,10 +357,28 @@ export function BillerCatalogInquirySection({
     if (!effectiveService || isBatchService) return;
     setPaymentError(null);
 
-    const targetCustomerId = isAgent ? agentCustomerId.trim() : (account?.userId ?? '').trim();
+    if (isAgent && !selectedCustomer) {
+      setPaymentError({
+        message: 'Select a customer in Customer & Cash Top-Up before paying on their behalf.',
+        retryable: false,
+      });
+      return;
+    }
+
+    if (isAgent && selectedCustomer?.isBlocked) {
+      setPaymentError({
+        message: 'Customer account is blocked. Pay-on-behalf is disabled.',
+        retryable: false,
+      });
+      return;
+    }
+
+    const targetCustomerId = isAgent
+      ? (selectedCustomer?.userId ?? '').trim()
+      : (account?.userId ?? '').trim();
     if (!targetCustomerId) {
       setPaymentError({
-        message: 'Customer ID is required to submit a payment.',
+        message: 'Customer account is required to submit a payment.',
         retryable: false,
       });
       return;
@@ -559,21 +579,35 @@ export function BillerCatalogInquirySection({
 
           <div className="grid gap-4 sm:grid-cols-2">
             {isAgent && (
-              <div className="sm:col-span-2">
-                <label htmlFor="agent-customer-id" className="block text-sm font-medium text-slate-700">
-                  Customer ID
-                </label>
-                <input
-                  id="agent-customer-id"
-                  type="text"
-                  value={agentCustomerId}
-                  onChange={(e) => {
-                    setAgentCustomerId(e.target.value);
-                    clearPaymentErrorState();
-                  }}
-                  placeholder="Enter customer user ID"
-                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-slate-500 focus:outline-none"
-                />
+              <div className="sm:col-span-2 rounded-lg border border-slate-200 bg-slate-50 p-3.5">
+                {selectedCustomer ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Paying On Behalf Of
+                      </p>
+                      <p className="mt-0.5 text-sm font-semibold text-slate-900">
+                        {selectedCustomer.fullName}
+                      </p>
+                      <p className="text-xs text-slate-600">{selectedCustomer.email}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-xs text-slate-500">Available Balance</p>
+                      <p className="text-sm font-semibold text-slate-900">
+                        {formatMoney(selectedCustomer.availableBalance, selectedCustomer.currency)}
+                      </p>
+                      {selectedCustomer.isBlocked && (
+                        <p role="alert" className="mt-1 text-xs font-semibold text-rose-700">
+                          Customer account is blocked — actions disabled
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-sm text-slate-600">
+                    No customer selected. Use <span className="font-semibold">Customer &amp; Cash Top-Up</span> to look up a walk-in customer before paying on their behalf.
+                  </p>
+                )}
               </div>
             )}
 
@@ -617,7 +651,11 @@ export function BillerCatalogInquirySection({
               <button
                 type="button"
                 onClick={handlePayBill}
-                disabled={paymentMutation.isPending || isPolling}
+                disabled={
+                  paymentMutation.isPending ||
+                  isPolling ||
+                  (isAgent && (!selectedCustomer || selectedCustomer.isBlocked))
+                }
                 className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {paymentMutation.isPending

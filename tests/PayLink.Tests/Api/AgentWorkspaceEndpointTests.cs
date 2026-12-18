@@ -79,6 +79,47 @@ public sealed class AgentWorkspaceEndpointTests : IClassFixture<AgentWorkspaceAp
     }
 
     [Fact]
+    public async Task LookupCustomer_Includes_WalletBalance_And_BlockStatus()
+    {
+        await _factory.ResetDatabasesAsync();
+        var customer = await _factory.CreateCustomerAsync("alice@paylink.eg", "+201001112233", "Alice Customer", "Pass123!");
+        var agent = await _factory.CreateAgentAsync("agent@paylink.eg", "+201009998877", "Agent One", "Pass123!", "TERM-01");
+
+        using var agentClient = _factory.CreateRoleClient("Agent", agent.UserId);
+        using var adminClient = _factory.CreateRoleClient("Admin", "admin-1");
+
+        using var topUpResponse = await agentClient.PostAsJsonAsync("/agents/wallet-top-ups", new
+        {
+            customerId = customer.UserId,
+            amount = 250m
+        });
+        Assert.Equal(HttpStatusCode.OK, topUpResponse.StatusCode);
+
+        using var blockResponse = await adminClient.PostAsync($"/admin/accounts/customers/{Uri.EscapeDataString(customer.UserId)}/block", null);
+        Assert.Equal(HttpStatusCode.NoContent, blockResponse.StatusCode);
+
+        using var blockedLookupResponse = await agentClient.GetAsync("/agents/customers/lookup?query=alice@paylink.eg");
+        Assert.Equal(HttpStatusCode.OK, blockedLookupResponse.StatusCode);
+        var blockedLookup = await blockedLookupResponse.Content.ReadFromJsonAsync<AgentCustomerLookupDto>(JsonOptions);
+        Assert.NotNull(blockedLookup);
+        Assert.Equal(customer.UserId, blockedLookup.UserId);
+        Assert.Equal(250m, blockedLookup.AvailableBalance);
+        Assert.Equal(0m, blockedLookup.HeldBalance);
+        Assert.Equal("EGP", blockedLookup.Currency);
+        Assert.True(blockedLookup.IsBlocked);
+        Assert.Null(blockedLookup.BlockedUntilUtc);
+
+        using var unblockResponse = await adminClient.PostAsync($"/admin/accounts/customers/{Uri.EscapeDataString(customer.UserId)}/unblock", null);
+        Assert.Equal(HttpStatusCode.NoContent, unblockResponse.StatusCode);
+
+        using var unblockedLookupResponse = await agentClient.GetAsync("/agents/customers/lookup?query=alice@paylink.eg");
+        Assert.Equal(HttpStatusCode.OK, unblockedLookupResponse.StatusCode);
+        var unblockedLookup = await unblockedLookupResponse.Content.ReadFromJsonAsync<AgentCustomerLookupDto>(JsonOptions);
+        Assert.NotNull(unblockedLookup);
+        Assert.False(unblockedLookup.IsBlocked);
+    }
+
+    [Fact]
     public async Task GetAgentCommissions_Requires_Agent_Role()
         => await AssertRequiresAgentRoleAsync("/agents/commissions");
 

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import type { AccountSummary } from '../api/auth';
+import { useCallback, useState } from 'react';
+import { lookupCustomerForAgent, type AgentCustomerLookupResult } from '../api/agents';
 import { AdminBillerCatalogSection } from '../components/AdminBillerCatalogSection';
 import { AdminCustomerAndAgentSection } from '../components/AdminCustomerAndAgentSection';
 import { AdminFinancialAnalyticsSection } from '../components/AdminFinancialAnalyticsSection';
@@ -7,6 +7,7 @@ import { AdminPromotionsAndFeeQuoteSection } from '../components/AdminPromotions
 import { AdminSettlementReconciliationSection } from '../components/AdminSettlementReconciliationSection';
 import { AgentCustomerLookupSection } from '../components/AgentCustomerLookupSection';
 import { AgentPaymentHistorySection } from '../components/AgentPaymentHistorySection';
+import { AgentWalletSection } from '../components/AgentWalletSection';
 import { BillerCatalogInquirySection } from '../components/BillerCatalogInquirySection';
 import { CustomerPaymentHistorySection } from '../components/CustomerPaymentHistorySection';
 import { CustomerWalletSection } from '../components/CustomerWalletSection';
@@ -42,9 +43,19 @@ export function CustomerWorkspacePage() {
   );
 }
 
-/** Agent Role Workspace landing view with customer lookup, cash top-up, and pay-on-behalf. */
+/** Agent Role Workspace landing view with customer lookup, cash top-up, pay-on-behalf, wallet, and history. */
 export function AgentWorkspacePage() {
-  const [selectedCustomer, setSelectedCustomer] = useState<AccountSummary | null>(null);
+  const [selectedCustomer, setSelectedCustomer] = useState<AgentCustomerLookupResult | null>(null);
+
+  const refreshSelectedCustomer = useCallback(async () => {
+    if (!selectedCustomer) return;
+    try {
+      const updated = await lookupCustomerForAgent(selectedCustomer.userId);
+      setSelectedCustomer(updated);
+    } catch {
+      // Keep existing selection if refresh fails
+    }
+  }, [selectedCustomer]);
 
   return (
     <div className="space-y-6">
@@ -73,9 +84,17 @@ export function AgentWorkspacePage() {
             label: 'Pay on Behalf',
             content: (
               <BillerCatalogInquirySection
-                selectedCustomerId={selectedCustomer?.userId ?? null}
+                selectedCustomer={selectedCustomer}
+                onCustomerBalanceRefresh={() => {
+                  void refreshSelectedCustomer();
+                }}
               />
             ),
+          },
+          {
+            id: 'wallet',
+            label: 'Agent Wallet & Ledger',
+            content: <AgentWalletSection />,
           },
           {
             id: 'history',

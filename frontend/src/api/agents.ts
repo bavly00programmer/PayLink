@@ -24,15 +24,23 @@ export interface AgentCommissionResult {
   updatedAt: string;
 }
 
+export interface AgentCustomerLookupResult extends AccountSummary {
+  availableBalance: number;
+  heldBalance: number;
+  currency: string;
+  isBlocked: boolean;
+  blockedUntilUtc: string | null;
+}
+
 /** TanStack Query keys for Agent workspace queries. */
 export const agentKeys = {
   commissions: ['agents', 'commissions'] as const,
 };
 
 /** Looks up a target customer account by email or user ID for an authenticated Agent. */
-export function lookupCustomerForAgent(query: string): Promise<AccountSummary> {
+export function lookupCustomerForAgent(query: string): Promise<AgentCustomerLookupResult> {
   const params = new URLSearchParams({ query: query.trim() });
-  return apiFetch<AccountSummary>(`/agents/customers/lookup?${params.toString()}`);
+  return apiFetch<AgentCustomerLookupResult>(`/agents/customers/lookup?${params.toString()}`);
 }
 
 /** Submits an agent cash wallet top-up on behalf of a selected customer. */

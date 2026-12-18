@@ -16,6 +16,7 @@ using PayLink.Modules.PaymentProcessing.Application.Payments;
 using PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
 using PayLink.Modules.BillerCatalog.Infrastructure.Persistence;
 using PayLink.Modules.FeesAndCommissions.Infrastructure.Persistence;
+using PayLink.Modules.Accounts.Infrastructure.Persistence;
 using PayLink.Modules.FeesAndCommissions.Application.Contracts;
 
 namespace PayLink.Tests.PaymentProcessing;
@@ -25,12 +26,14 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
     private readonly SqliteConnection _feesConnection = new("DataSource=:memory:");
     private readonly SqliteConnection _catalogConnection = new("DataSource=:memory:");
+    private readonly SqliteConnection _accountsConnection = new("DataSource=:memory:");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         _connection.Open();
         _feesConnection.Open();
         _catalogConnection.Open();
+        _accountsConnection.Open();
 
         builder.ConfigureServices(services =>
         {
@@ -52,6 +55,11 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
                 || d.ServiceType == typeof(IDbContextOptionsConfiguration<BillerCatalogDbContext>)).ToList();
             foreach (var descriptor in catalogOptions) services.Remove(descriptor);
             services.AddDbContext<BillerCatalogDbContext>(options => options.UseSqlite(_catalogConnection));
+
+            var accountsOptions = services.Where(d => d.ServiceType == typeof(DbContextOptions<AccountsDbContext>)
+                || d.ServiceType == typeof(IDbContextOptionsConfiguration<AccountsDbContext>)).ToList();
+            foreach (var descriptor in accountsOptions) services.Remove(descriptor);
+            services.AddDbContext<AccountsDbContext>(options => options.UseSqlite(_accountsConnection));
 
             // These endpoint tests target Payment Processing behavior. Wallet and customer risk
             // are supplied by deterministic test adapters; Accounts has separate integration tests.
@@ -82,6 +90,7 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
         using var scope = Services.CreateScope();
         scope.ServiceProvider.GetRequiredService<PaymentProcessingDbContext>().Database.EnsureCreated();
         scope.ServiceProvider.GetRequiredService<FeesAndCommissionsDbContext>().Database.EnsureCreated();
+        scope.ServiceProvider.GetRequiredService<AccountsDbContext>().Database.EnsureCreated();
         var catalogDb = scope.ServiceProvider.GetRequiredService<BillerCatalogDbContext>();
         catalogDb.Database.EnsureCreated();
         BillerCatalogSeeder.SeedAsync(catalogDb).GetAwaiter().GetResult();
@@ -95,6 +104,7 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
             _connection.Dispose();
             _feesConnection.Dispose();
             _catalogConnection.Dispose();
+            _accountsConnection.Dispose();
         }
     }
 }

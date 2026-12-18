@@ -113,8 +113,19 @@ export function AgentPaymentHistorySection() {
                     <td className="py-3 pr-4 font-mono text-xs font-semibold text-slate-900">
                       {payment.reference}
                     </td>
-                    <td className="py-3 pr-4 font-mono text-xs text-slate-700">
-                      {payment.customerId}
+                    <td className="py-3 pr-4 text-xs text-slate-700">
+                      {payment.customerName || payment.customerEmail ? (
+                        <div>
+                          {payment.customerName && (
+                            <p className="font-medium text-slate-900">{payment.customerName}</p>
+                          )}
+                          {payment.customerEmail && (
+                            <p className="text-slate-600">{payment.customerEmail}</p>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="font-mono">{payment.customerId}</span>
+                      )}
                     </td>
                     <td className="py-3 pr-4 text-xs text-slate-700">
                       {formatBillerServiceLabel(payment)}
