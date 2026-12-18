@@ -25,9 +25,13 @@ public sealed class RefundRequest
         if (string.IsNullOrWhiteSpace(reason)) throw new ArgumentException("Dispute reason is required.", nameof(reason));
         return new RefundRequest
         {
-            Id = Guid.NewGuid(), PaymentReference = paymentReference.Trim(), CustomerId = customerId.Trim(),
-            Amount = decimal.Round(amount, 2, MidpointRounding.ToEven), DisputeReason = reason.Trim(),
-            Status = RefundRequestStatus.PendingApproval, RequestedAtUtc = requestedAtUtc.ToUniversalTime()
+            Id = Guid.NewGuid(),
+            PaymentReference = paymentReference.Trim(),
+            CustomerId = customerId.Trim(),
+            Amount = decimal.Round(amount, 2, MidpointRounding.ToEven),
+            DisputeReason = reason.Trim(),
+            Status = RefundRequestStatus.PendingApproval,
+            RequestedAtUtc = requestedAtUtc.ToUniversalTime()
         };
     }
 

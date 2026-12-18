@@ -77,9 +77,15 @@ public sealed class WalletGateway(AccountsDbContext db, TimeProvider clock, IAud
         await db.SaveChangesAsync(cancellationToken);
         await _audit.LogInTransactionAsync(db.Database.GetDbConnection(), transaction.GetDbTransaction(),
             new AuditEntry(customerId, "WalletFundsHeld", "Wallet", wallet.Id.ToString(),
-            clock.GetUtcNow(), JsonSerializer.Serialize(new { PaymentReference = paymentReference, Amount = normalizedAmount,
-                AvailableBalanceBefore = available, AvailableBalanceAfter = available - normalizedAmount,
-                HeldBalanceBefore = heldBefore, HeldBalanceAfter = heldBefore + normalizedAmount })), cancellationToken);
+            clock.GetUtcNow(), JsonSerializer.Serialize(new
+            {
+                PaymentReference = paymentReference,
+                Amount = normalizedAmount,
+                AvailableBalanceBefore = available,
+                AvailableBalanceAfter = available - normalizedAmount,
+                HeldBalanceBefore = heldBefore,
+                HeldBalanceAfter = heldBefore + normalizedAmount
+            })), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
     }
@@ -140,8 +146,13 @@ public sealed class WalletGateway(AccountsDbContext db, TimeProvider clock, IAud
         await db.SaveChangesAsync(cancellationToken);
         await _audit.LogInTransactionAsync(db.Database.GetDbConnection(), transaction.GetDbTransaction(),
             new AuditEntry(agentId, "AgentCommissionCredited", "Wallet", walletId.ToString(),
-            clock.GetUtcNow(), JsonSerializer.Serialize(new { PaymentReference = paymentReference, Amount = normalizedAmount,
-                AvailableBalanceBefore = balanceBefore, AvailableBalanceAfter = balanceBefore + normalizedAmount })), cancellationToken);
+            clock.GetUtcNow(), JsonSerializer.Serialize(new
+            {
+                PaymentReference = paymentReference,
+                Amount = normalizedAmount,
+                AvailableBalanceBefore = balanceBefore,
+                AvailableBalanceAfter = balanceBefore + normalizedAmount
+            })), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 
@@ -171,8 +182,13 @@ public sealed class WalletGateway(AccountsDbContext db, TimeProvider clock, IAud
         await db.SaveChangesAsync(cancellationToken);
         await _audit.LogInTransactionAsync(db.Database.GetDbConnection(), transaction.GetDbTransaction(),
             new AuditEntry(customerId, "RefundCredited", "Wallet", wallet.Id.ToString(),
-            clock.GetUtcNow(), JsonSerializer.Serialize(new { RefundRequestId = refundRequestId, Amount = normalizedAmount,
-                AvailableBalanceBefore = balanceBefore, AvailableBalanceAfter = balanceBefore + normalizedAmount })), cancellationToken);
+            clock.GetUtcNow(), JsonSerializer.Serialize(new
+            {
+                RefundRequestId = refundRequestId,
+                Amount = normalizedAmount,
+                AvailableBalanceBefore = balanceBefore,
+                AvailableBalanceAfter = balanceBefore + normalizedAmount
+            })), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
     public Task ReleaseAsync(string paymentReference, CancellationToken cancellationToken = default)
@@ -251,10 +267,15 @@ public sealed class WalletGateway(AccountsDbContext db, TimeProvider clock, IAud
         await db.SaveChangesAsync(cancellationToken);
         await _audit.LogInTransactionAsync(db.Database.GetDbConnection(), transaction.GetDbTransaction(),
             new AuditEntry("system", capture ? "PaymentFundsCaptured" : "PaymentFundsReleased",
-            "Wallet", hold.WalletId.ToString(), clock.GetUtcNow(), JsonSerializer.Serialize(new { PaymentReference = paymentReference,
-                Amount = hold.Amount, AvailableBalanceBefore = availableBefore,
+            "Wallet", hold.WalletId.ToString(), clock.GetUtcNow(), JsonSerializer.Serialize(new
+            {
+                PaymentReference = paymentReference,
+                Amount = hold.Amount,
+                AvailableBalanceBefore = availableBefore,
                 AvailableBalanceAfter = capture ? availableBefore : availableBefore + hold.Amount,
-                HeldBalanceBefore = heldBefore, HeldBalanceAfter = heldBefore - hold.Amount })), cancellationToken);
+                HeldBalanceBefore = heldBefore,
+                HeldBalanceAfter = heldBefore - hold.Amount
+            })), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 

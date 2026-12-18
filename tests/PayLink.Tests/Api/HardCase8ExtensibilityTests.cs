@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PayLink.Api.Endpoints;
+using PayLink.Modules.Audit.Application.Auditing;
 using PayLink.Modules.BillerCatalog.Application.Catalog;
 using PayLink.Modules.BillerCatalog.Domain.Billers;
 using PayLink.Modules.BillerCatalog.Infrastructure.Persistence;
@@ -39,6 +40,9 @@ public sealed class HardCase8ApiFactory : WebApplicationFactory<Program>
 
         builder.ConfigureServices(services =>
         {
+            services.RemoveAll<IAuditLogger>();
+            services.AddSingleton<IAuditLogger, NoOpAuditLogger>();
+
             ReplaceDbContext<PaymentProcessingDbContext>(services, _paymentsConnection);
             ReplaceDbContext<BillerCatalogDbContext>(services, _catalogConnection);
             ReplaceDbContext<BillerIntegrationDbContext>(services, _billerIntegrationConnection);

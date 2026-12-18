@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http;
 using PayLink.Api.Endpoints;
+using PayLink.Modules.Audit.Application.Auditing;
 using PayLink.Modules.BillerCatalog.Application.Catalog;
 using PayLink.Modules.BillerCatalog.Infrastructure.Persistence;
 using PayLink.Modules.BillerIntegration.Infrastructure.Adapters.ElectroCo;
@@ -44,6 +45,9 @@ public sealed class LiveElectroCoApiFactory : WebApplicationFactory<Program>
 
         builder.ConfigureServices(services =>
         {
+            services.RemoveAll<IAuditLogger>();
+            services.AddSingleton<IAuditLogger, NoOpAuditLogger>();
+
             ReplaceDbContext<PaymentProcessingDbContext>(services, _paymentsConnection);
             ReplaceDbContext<BillerCatalogDbContext>(services, _catalogConnection);
             ReplaceDbContext<BillerIntegrationDbContext>(services, _billerIntegrationConnection);

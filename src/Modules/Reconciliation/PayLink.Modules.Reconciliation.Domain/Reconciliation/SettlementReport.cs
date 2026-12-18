@@ -25,9 +25,14 @@ public sealed class SettlementReport
         if (volume < 0m) throw new ArgumentOutOfRangeException(nameof(volume));
         return new SettlementReport
         {
-            Id = Guid.NewGuid(), BillerServiceId = billerServiceId, SettlementDate = date,
-            FileName = fileName.Trim(), ProcessedAtUtc = processedAtUtc.ToUniversalTime(),
-            SettlementRecordCount = records, MatchedCount = matched, SettledVolume = decimal.Round(volume, 2),
+            Id = Guid.NewGuid(),
+            BillerServiceId = billerServiceId,
+            SettlementDate = date,
+            FileName = fileName.Trim(),
+            ProcessedAtUtc = processedAtUtc.ToUniversalTime(),
+            SettlementRecordCount = records,
+            MatchedCount = matched,
+            SettledVolume = decimal.Round(volume, 2),
             Discrepancies = discrepancies.ToList()
         };
     }
@@ -52,8 +57,12 @@ public sealed class SettlementDiscrepancy
         if (string.IsNullOrWhiteSpace(category)) throw new ArgumentException("Category is required.", nameof(category));
         return new SettlementDiscrepancy
         {
-            Id = Guid.NewGuid(), ExternalPaymentReference = reference.Trim(), SettlementAmount = settlementAmount,
-            InternalAmount = internalAmount, Category = category.Trim(), InternalStatus = internalStatus,
+            Id = Guid.NewGuid(),
+            ExternalPaymentReference = reference.Trim(),
+            SettlementAmount = settlementAmount,
+            InternalAmount = internalAmount,
+            Category = category.Trim(),
+            InternalStatus = internalStatus,
             Status = DiscrepancyStatus.RequiresSupportReview
         };
     }

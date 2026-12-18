@@ -116,8 +116,14 @@ public sealed class WalletService(AccountsDbContext db, TimeProvider clock, IAud
         await db.SaveChangesAsync(cancellationToken);
         await _audit.LogInTransactionAsync(db.Database.GetDbConnection(), transaction.GetDbTransaction(),
             new AuditEntry(agentUserId ?? ownerUserId, "WalletToppedUp", "Wallet", wallet.Id.ToString(),
-                clock.GetUtcNow(), JsonSerializer.Serialize(new { Reference = reference, Amount = normalizedAmount,
-                    Method = method.ToString(), AvailableBalanceBefore = balanceBefore, AvailableBalanceAfter = balanceBefore + normalizedAmount })), cancellationToken);
+                clock.GetUtcNow(), JsonSerializer.Serialize(new
+                {
+                    Reference = reference,
+                    Amount = normalizedAmount,
+                    Method = method.ToString(),
+                    AvailableBalanceBefore = balanceBefore,
+                    AvailableBalanceAfter = balanceBefore + normalizedAmount
+                })), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         return new WalletTopUpResult(reference, normalizedAmount, topUp.Status.ToString(), now);
