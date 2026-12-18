@@ -111,6 +111,17 @@ public static class AccountEndpoints
         .WithName("UnblockCustomer")
         .RequireAuthorization(policy => policy.RequireRole("Admin", "SupportEmployee"));
 
+        endpoints.MapGet("/admin/customers", async (
+            string? query,
+            IAccountManagementService accounts,
+            CancellationToken cancellationToken) =>
+        {
+            var customers = await accounts.SearchCustomersAsync(query, cancellationToken);
+            return Results.Ok(customers);
+        })
+        .WithName("ListAdminCustomers")
+        .RequireAuthorization(policy => policy.RequireRole("Admin", "SupportEmployee"));
+
         endpoints.MapGet("/accounts/me", async (
             ClaimsPrincipal user,
             IAccountManagementService accounts,

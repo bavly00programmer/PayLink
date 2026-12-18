@@ -192,6 +192,44 @@ public sealed class AccountManagementService(
             customer.VerificationLevel);
     }
 
+    public async Task<IReadOnlyList<AdminCustomerSummaryDto>> SearchCustomersAsync(
+        string? query,
+        CancellationToken cancellationToken = default)
+    {
+        var nowUtc = clock.GetUtcNow().UtcDateTime;
+        var customersQuery =
+            from customer in db.CustomerProfiles.AsNoTracking()
+            join user in db.Users.AsNoTracking() on customer.UserId equals user.Id
+            select new { customer, user };
+
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var trimmed = query.Trim();
+            var lowered = trimmed.ToLowerInvariant();
+            customersQuery = customersQuery.Where(x =>
+                x.user.Id == trimmed
+                || (x.user.Email != null && x.user.Email.ToLower().Contains(lowered))
+                || x.user.FullName.ToLower().Contains(lowered)
+                || (x.user.PhoneNumber != null && x.user.PhoneNumber.ToLower().Contains(lowered)));
+        }
+
+        var rows = await customersQuery
+            .OrderByDescending(x => x.customer.CreatedAtUtc)
+            .ThenBy(x => x.user.Email)
+            .Select(x => new AdminCustomerSummaryDto(
+                x.user.Id,
+                x.user.Email ?? string.Empty,
+                x.user.FullName,
+                x.user.PhoneNumber,
+                x.customer.VerificationLevel,
+                x.user.IsBlocked || (x.user.BlockedUntilUtc.HasValue && x.user.BlockedUntilUtc.Value > nowUtc),
+                x.user.BlockedUntilUtc,
+                x.customer.CreatedAtUtc))
+            .ToListAsync(cancellationToken);
+
+        return rows;
+    }
+
     private async Task EnsureRoleAsync(string roleName)
     {
         if (await roleManager.RoleExistsAsync(roleName)) return;

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { AccountSummary } from '../api/auth';
 import { AdminBillerCatalogSection } from '../components/AdminBillerCatalogSection';
+import { AdminCustomerAndAgentSection } from '../components/AdminCustomerAndAgentSection';
 import { AdminPromotionsAndFeeQuoteSection } from '../components/AdminPromotionsAndFeeQuoteSection';
 import { AgentCustomerLookupSection } from '../components/AgentCustomerLookupSection';
 import { AgentPaymentHistorySection } from '../components/AgentPaymentHistorySection';
@@ -64,6 +65,7 @@ export function AdminWorkspacePage() {
 
       <AdminBillerCatalogSection />
       <AdminPromotionsAndFeeQuoteSection />
+      <AdminCustomerAndAgentSection />
     </div>
   );
 }

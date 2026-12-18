@@ -6,6 +6,15 @@ public sealed record RegisterCustomerRequest(string Email, string PhoneNumber, s
 public sealed record CreateAgentRequest(string Email, string PhoneNumber, string FullName, string Password, string TerminalCode);
 public sealed record AccountCreatedResult(string UserId, string Email, string FullName, string AccountType);
 public sealed record AccountSummaryDto(string UserId, string Email, string FullName, string AccountType, VerificationLevel? VerificationLevel);
+public sealed record AdminCustomerSummaryDto(
+    string UserId,
+    string Email,
+    string FullName,
+    string? PhoneNumber,
+    VerificationLevel VerificationLevel,
+    bool IsBlocked,
+    DateTime? BlockedUntilUtc,
+    DateTime CreatedAtUtc);
 
 public interface IAccountManagementService
 {
@@ -16,4 +25,5 @@ public interface IAccountManagementService
     Task UnblockCustomerAsync(string customerId, CancellationToken cancellationToken = default);
     Task<AccountSummaryDto?> GetAccountAsync(string userId, CancellationToken cancellationToken = default);
     Task<AccountSummaryDto?> LookupCustomerAsync(string query, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<AdminCustomerSummaryDto>> SearchCustomersAsync(string? query, CancellationToken cancellationToken = default);
 }
