@@ -13,16 +13,20 @@ using PayLink.Api.Endpoints;
 using PayLink.BuildingBlocks.Contracts;
 using PayLink.Modules.PaymentProcessing.Application.Payments;
 using PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
+using PayLink.Modules.FeesAndCommissions.Infrastructure.Persistence;
+using PayLink.Modules.FeesAndCommissions.Application.Contracts;
 
 namespace PayLink.Tests.PaymentProcessing;
 
 public sealed class PaymentApiFactory : WebApplicationFactory<Program>
 {
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
+    private readonly SqliteConnection _feesConnection = new("DataSource=:memory:");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         _connection.Open();
+        _feesConnection.Open();
 
         builder.ConfigureServices(services =>
         {
@@ -34,6 +38,11 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
             foreach (var descriptor in toRemove) services.Remove(descriptor);
 
             services.AddDbContext<PaymentProcessingDbContext>(options => options.UseSqlite(_connection));
+
+            var feeOptions = services.Where(d => d.ServiceType == typeof(DbContextOptions<FeesAndCommissionsDbContext>)
+                || d.ServiceType == typeof(IDbContextOptionsConfiguration<FeesAndCommissionsDbContext>)).ToList();
+            foreach (var descriptor in feeOptions) services.Remove(descriptor);
+            services.AddDbContext<FeesAndCommissionsDbContext>(options => options.UseSqlite(_feesConnection));
 
             // These endpoint tests target Payment Processing behavior. Wallet and customer risk
             // are supplied by deterministic test adapters; Accounts has separate integration tests.
@@ -48,12 +57,17 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
     {
         using var scope = Services.CreateScope();
         scope.ServiceProvider.GetRequiredService<PaymentProcessingDbContext>().Database.EnsureCreated();
+        scope.ServiceProvider.GetRequiredService<FeesAndCommissionsDbContext>().Database.EnsureCreated();
     }
 
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        if (disposing) _connection.Dispose();
+        if (disposing)
+        {
+            _connection.Dispose();
+            _feesConnection.Dispose();
+        }
     }
 }
 
@@ -243,5 +257,15 @@ public sealed class PaymentEndpointTests : IClassFixture<PaymentApiFactory>
             Calls++;
             return ValueTask.FromResult(fee);
         }
+    }
+
+    [Fact]
+    public async Task Fee_quote_endpoint_uses_the_requested_strategy()
+    {
+        var quote = await _client.GetFromJsonAsync<FeeQuote>("/fees/quote?billerServiceId=3&category=Internet&billAmount=200.01");
+
+        Assert.NotNull(quote);
+        Assert.Equal(4m, quote.ServiceFee);
+        Assert.Equal(204.01m, quote.TotalAmount);
     }
 }

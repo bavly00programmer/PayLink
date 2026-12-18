@@ -13,7 +13,9 @@ public partial class Payment
         decimal billAmount,
         decimal feeAmount,
         PaymentStatus status,
-        IEnumerable<PaymentHistoryEntry> history)
+        IEnumerable<PaymentHistoryEntry> history,
+        string? agentId = null,
+        bool promotionApplied = false)
     {
         var payment = new Payment
         {
@@ -22,7 +24,9 @@ public partial class Payment
             IdempotencyKey = idempotencyKey,
             BillerServiceId = billerServiceId,
             BillAmount = billAmount,
-            FeeAmount = feeAmount
+            FeeAmount = feeAmount,
+            AgentId = agentId,
+            PromotionApplied = promotionApplied
         };
 
         payment._state = StateFor(status);

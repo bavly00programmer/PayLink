@@ -136,6 +136,35 @@ public sealed class WalletGatewayTests : IAsyncLifetime
         Assert.False(await gateway.TryHoldAsync("customer-1", "PAY-5", 50m));
     }
 
+    [Fact]
+    public async Task Agent_commission_credits_the_wallet_once_and_rejects_conflicting_retries()
+    {
+        var agent = new ApplicationUser
+        {
+            Id = "agent-1",
+            UserName = "agent-1",
+            NormalizedUserName = "AGENT-1",
+            Email = "agent@example.test",
+            NormalizedEmail = "AGENT@EXAMPLE.TEST",
+            FullName = "Test Agent"
+        };
+        _db.Users.Add(agent);
+        _db.AgentProfiles.Add(AgentProfile.Create(agent.Id, "TERM-COMM"));
+        _db.Wallets.Add(Wallet.Create(agent.Id));
+        await _db.SaveChangesAsync();
+
+        var gateway = new WalletGateway(_db, TimeProvider.System);
+        await gateway.CreditAgentCommissionAsync(agent.Id, "PAY-COMM-1", 1.00m);
+        await gateway.CreditAgentCommissionAsync(agent.Id, "PAY-COMM-1", 1.00m);
+
+        var balance = await new WalletService(_db, TimeProvider.System).GetBalanceAsync(agent.Id);
+        Assert.NotNull(balance);
+        Assert.Equal(1.00m, balance.AvailableBalance);
+        Assert.Equal(1, await _db.LedgerEntries.CountAsync(x =>
+            x.ReferenceType == "AgentCommission" && x.ReferenceId == "PAY-COMM-1"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            gateway.CreditAgentCommissionAsync(agent.Id, "PAY-COMM-1", 2.00m));
+    }
     public async Task DisposeAsync()
     {
         await _db.DisposeAsync();

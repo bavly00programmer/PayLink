@@ -62,6 +62,13 @@ namespace PayLink.Modules.PaymentProcessing.Infrastructure.Persistence.Migration
                     b.Property<int>("BillerServiceId")
                         .HasColumnType("int");
 
+                    b.Property<string>("AgentId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<bool>("PromotionApplied")
+                        .HasColumnType("bit");
+
                     b.Property<long>("CreatedAt")
                         .HasColumnType("bigint");
 

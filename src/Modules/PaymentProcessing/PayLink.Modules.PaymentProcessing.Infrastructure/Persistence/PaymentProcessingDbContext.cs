@@ -18,6 +18,7 @@ public sealed class PaymentProcessingDbContext(DbContextOptions<PaymentProcessin
             payment.Property(p => p.Reference).HasMaxLength(64).IsRequired();
             payment.Property(p => p.CustomerId).HasMaxLength(64).IsRequired();
             payment.Property(p => p.IdempotencyKey).HasMaxLength(128).IsRequired();
+            payment.Property(p => p.AgentId).HasMaxLength(64);
             payment.Property(p => p.BillAmount).HasPrecision(18, 2);
             payment.Property(p => p.FeeAmount).HasPrecision(18, 2);
             payment.Property(p => p.Status).HasConversion<string>().HasMaxLength(32).IsConcurrencyToken();

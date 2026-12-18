@@ -38,7 +38,11 @@ public sealed class LiveRetryWorkerApiFactory : WebApplicationFactory<Program>
 
         public Task CaptureAsync(string paymentReference, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
+        public Task CreditAgentCommissionAsync(string agentId, string paymentReference, decimal amount, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
     }
+
+
 
     public Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> Handler { get; set; } =
         (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));

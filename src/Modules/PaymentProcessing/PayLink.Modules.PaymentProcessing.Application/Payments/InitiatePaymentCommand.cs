@@ -6,4 +6,6 @@ public sealed record InitiatePaymentCommand(
     int BillerServiceId,
     decimal BillAmount,
     decimal FeeAmount,
-    IReadOnlyDictionary<string, string>? CustomerInput = null);
+    IReadOnlyDictionary<string, string>? CustomerInput = null,
+    string? AgentId = null,
+    bool PromotionApplied = false);

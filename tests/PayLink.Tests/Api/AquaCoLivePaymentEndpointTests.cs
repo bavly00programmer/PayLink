@@ -139,7 +139,11 @@ public sealed class LiveAquaCoApiFactory : WebApplicationFactory<Program>
             CapturedReferences.Add(paymentReference);
             return Task.CompletedTask;
         }
+        public Task CreditAgentCommissionAsync(string agentId, string paymentReference, decimal amount, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
     }
+
+
 }
 
 public sealed class AquaCoLivePaymentEndpointTests(LiveAquaCoApiFactory factory)

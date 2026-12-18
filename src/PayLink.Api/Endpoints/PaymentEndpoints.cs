@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using PayLink.BuildingBlocks.Contracts;
 using PayLink.Modules.PaymentProcessing.Application.Payments;
 using PayLink.Modules.PaymentProcessing.Domain.Payments;
@@ -41,13 +42,13 @@ public static class PaymentEndpoints
     {
         endpoints.MapPost("/payments", async (
             InitiatePaymentRequest request,
-            HttpRequest http,
+            HttpContext httpContext,
             PaymentService payments,
             IConfiguration configuration,
             IFeeCalculator feeCalculator,
             CancellationToken cancellationToken) =>
         {
-            var idempotencyKey = http.Headers["Idempotency-Key"].ToString();
+            var idempotencyKey = httpContext.Request.Headers["Idempotency-Key"].ToString();
             if (string.IsNullOrWhiteSpace(idempotencyKey))
                 return Results.Problem("The Idempotency-Key header is required.", statusCode: StatusCodes.Status400BadRequest);
             if (string.IsNullOrWhiteSpace(request.CustomerId) || request.BillAmount <= 0)
@@ -58,13 +59,18 @@ public static class PaymentEndpoints
                 ? await feeCalculator.CalculateFeeAsync(request.BillerServiceId, request.BillAmount, cancellationToken)
                 : StandardFee;
 
+            var agentId = httpContext.User.IsInRole("Agent")
+                ? httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? httpContext.User.FindFirstValue("sub")
+                : null;
             var command = new InitiatePaymentCommand(
                 request.CustomerId,
                 idempotencyKey,
                 request.BillerServiceId,
                 request.BillAmount,
                 feeAmount,
-                request.CustomerInput);
+                request.CustomerInput,
+                agentId,
+                PromotionApplied: feeAmount == 0m);
             var payment = await payments.InitiateAsync(command, cancellationToken);
 
             return Results.Ok(PaymentResponse.From(payment));

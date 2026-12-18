@@ -74,6 +74,61 @@ public sealed class WalletGateway(AccountsDbContext db, TimeProvider clock) : IW
         return true;
     }
 
+    public async Task CreditAgentCommissionAsync(
+        string agentId,
+        string paymentReference,
+        decimal amount,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(agentId)) throw new ArgumentException("Agent id is required.", nameof(agentId));
+        if (string.IsNullOrWhiteSpace(paymentReference)) throw new ArgumentException("Payment reference is required.", nameof(paymentReference));
+        if (amount <= 0m) throw new ArgumentOutOfRangeException(nameof(amount));
+
+        var normalizedAmount = decimal.Round(amount, 2, MidpointRounding.ToEven);
+        if (!await db.AgentProfiles.AsNoTracking().AnyAsync(x => x.UserId == agentId, cancellationToken))
+            throw new InvalidOperationException($"Agent '{agentId}' does not exist.");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var walletLocked = await db.Wallets
+            .Where(x => x.OwnerUserId == agentId)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(x => x.LockVersion, x => x.LockVersion + 1),
+                cancellationToken);
+
+        if (walletLocked == 0)
+            throw new InvalidOperationException($"Agent '{agentId}' does not have a wallet.");
+
+        var walletId = await db.Wallets.AsNoTracking()
+            .Where(x => x.OwnerUserId == agentId)
+            .Select(x => x.Id)
+            .SingleAsync(cancellationToken);
+        var existing = await db.LedgerEntries.SingleOrDefaultAsync(x =>
+            x.WalletId == walletId
+            && x.EntryType == LedgerEntryType.Commission
+            && x.ReferenceType == "AgentCommission"
+            && x.ReferenceId == paymentReference, cancellationToken);
+
+        if (existing is not null)
+        {
+            if (existing.Amount != normalizedAmount)
+                throw new InvalidOperationException("The payment reference already has a different commission amount.");
+
+            await transaction.CommitAsync(cancellationToken);
+            return;
+        }
+
+        db.LedgerEntries.Add(LedgerEntry.Create(
+            walletId,
+            normalizedAmount,
+            LedgerEntryType.Commission,
+            BalanceBucket.Available,
+            "AgentCommission",
+            paymentReference,
+            clock.GetUtcNow().UtcDateTime));
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
     public Task ReleaseAsync(string paymentReference, CancellationToken cancellationToken = default)
         => CompleteHoldAsync(paymentReference, capture: false, cancellationToken);
 

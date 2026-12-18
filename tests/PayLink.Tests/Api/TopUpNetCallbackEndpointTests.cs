@@ -183,7 +183,11 @@ public sealed class LiveTopUpNetApiFactory : WebApplicationFactory<Program>
 
             return Task.CompletedTask;
         }
+        public Task CreditAgentCommissionAsync(string agentId, string paymentReference, decimal amount, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
     }
+
+
 }
 
 public sealed class TopUpNetCallbackEndpointTests(LiveTopUpNetApiFactory factory)

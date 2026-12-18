@@ -9,6 +9,8 @@ public sealed class PaymentRecord
     public string CustomerId { get; set; } = "";
     public string IdempotencyKey { get; set; } = "";
     public int BillerServiceId { get; set; }
+    public string? AgentId { get; set; }
+    public bool PromotionApplied { get; set; }
     public decimal BillAmount { get; set; }
     public decimal FeeAmount { get; set; }
     public PaymentStatus Status { get; set; }

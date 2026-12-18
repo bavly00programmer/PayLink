@@ -33,6 +33,7 @@ app.MapPayLinkAccounts();
 app.MapPayLinkBillerCatalog();
 app.MapPayLinkBillInquiries();
 app.MapPayLinkPayments();
+app.MapPayLinkFees();
 app.MapPayLinkCallbacks();
 app.Run();
 

@@ -1,4 +1,5 @@
 using PayLink.BuildingBlocks.Contracts;
+using PayLink.Modules.FeesAndCommissions.Application.Contracts;
 using PayLink.Modules.PaymentProcessing.Domain.Payments;
 
 namespace PayLink.Modules.PaymentProcessing.Application.Payments;
@@ -9,6 +10,7 @@ public sealed class PaymentService(
     IWalletGateway wallet,
     IBillerGateway biller,
     PaymentOptions? options = null,
+    IFeesAndCommissionsService? feesAndCommissions = null,
     IIntegrationEventPublisher? eventPublisher = null,
     TimeProvider? timeProvider = null)
 {
@@ -20,14 +22,19 @@ public sealed class PaymentService(
     {
         var existing = await repository.FindByIdempotencyKeyAsync(command.CustomerId, command.IdempotencyKey, ct);
         if (existing is not null)
+        {
+            await ProcessCommissionIfRequiredAsync(existing, ct);
             return existing;
+        }
 
         var payment = Payment.Create(
             command.CustomerId,
             command.IdempotencyKey,
             command.BillerServiceId,
             command.BillAmount,
-            command.FeeAmount);
+            command.FeeAmount,
+            command.AgentId,
+            command.PromotionApplied);
 
         // Reserve the idempotency key BEFORE any side effect.
         // The repository enforces uniqueness atomically, so only one concurrent request wins.
@@ -41,6 +48,7 @@ public sealed class PaymentService(
             if (winner is null)
                 throw;
 
+            await ProcessCommissionIfRequiredAsync(winner, ct);
             return winner;
         }
 
@@ -62,6 +70,7 @@ public sealed class PaymentService(
         }
 
         await repository.UpdateAsync(payment, ct);
+        await ProcessCommissionIfRequiredAsync(payment, ct);
         await PublishTerminalEventAsync(payment, failureReason, ct);
         return payment;
     }
@@ -99,8 +108,28 @@ public sealed class PaymentService(
         else
             await wallet.ReleaseAsync(payment.Reference, ct);
 
+        await ProcessCommissionIfRequiredAsync(payment, ct);
         await PublishTerminalEventAsync(payment, failureReason, ct);
         return true;
+    }
+
+    private async Task ProcessCommissionIfRequiredAsync(Payment payment, CancellationToken ct)
+    {
+        if (feesAndCommissions is null || payment.AgentId is null)
+            return;
+
+        var outcome = payment.Status switch
+        {
+            PaymentStatus.Completed => CommissionPaymentOutcome.Completed,
+            PaymentStatus.Failed => CommissionPaymentOutcome.Failed,
+            PaymentStatus.Rejected => CommissionPaymentOutcome.Rejected,
+            PaymentStatus.Unknown => CommissionPaymentOutcome.Unknown,
+            _ => (CommissionPaymentOutcome?)null
+        };
+
+        if (outcome is null) return;
+        await feesAndCommissions.ProcessAgentCommissionAsync(
+            new AgentCommissionRequest(payment.AgentId, payment.Reference, payment.FeeAmount, outcome.Value, payment.PromotionApplied), ct);
     }
 
     private async Task<string?> SubmitToBillerAsync(Payment payment, IReadOnlyDictionary<string, string>? customerInput, CancellationToken ct)
@@ -117,17 +146,16 @@ public sealed class PaymentService(
                 return null;
 
             case BillerOutcome.Accepted:
-                // Async biller acceptance (e.g. TopUpNet): stay SentToBiller with funds held until callback.
+                // Async biller acceptance: keep funds held until callback resolution.
                 return null;
 
             case BillerOutcome.Refused:
-                // Hard case #3: the payment becomes Failed and the hold is released.
                 payment.Fail();
                 await wallet.ReleaseAsync(payment.Reference, ct);
                 return result.FailureReason;
 
             case BillerOutcome.Timeout:
-                payment.MarkUnknown(); // keep the hold, never auto-refund
+                payment.MarkUnknown(); // keep the hold; the resolution path handles later confirmation
                 return null;
 
             default:
@@ -185,7 +213,6 @@ public sealed class PaymentService(
         if (finished == call)
             return await call;
 
-        // Either the caller cancelled, or the biller took longer than the allowed time.
         ct.ThrowIfCancellationRequested();
 
         cts.Cancel();
