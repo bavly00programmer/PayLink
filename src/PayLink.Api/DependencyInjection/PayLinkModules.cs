@@ -82,5 +82,6 @@ public static class PayLinkModules
         await BillerCatalogSeeder.SeedAsync(
             scope.ServiceProvider.GetRequiredService<BillerCatalogDbContext>(),
             cancellationToken);
+        await AccountSeeder.SeedAdminAsync(scope.ServiceProvider, cancellationToken);
     }
 }

@@ -137,7 +137,25 @@ public sealed class AccountManagementService(
             .SingleOrDefaultAsync(x => x.UserId == userId, cancellationToken);
         var agentExists = await db.AgentProfiles.AsNoTracking().AnyAsync(x => x.UserId == userId, cancellationToken);
 
-        var accountType = customer is not null ? "Customer" : agentExists ? "Agent" : "User";
+        string accountType;
+        if (customer is not null)
+        {
+            accountType = CustomerRole;
+        }
+        else if (agentExists)
+        {
+            accountType = AgentRole;
+        }
+        else
+        {
+            var roles = await userManager.GetRolesAsync(user);
+            accountType = roles.Contains("Admin")
+                ? "Admin"
+                : roles.Contains("SupportEmployee")
+                    ? "SupportEmployee"
+                    : "User";
+        }
+
         return new AccountSummaryDto(
             user.Id,
             user.Email ?? string.Empty,
