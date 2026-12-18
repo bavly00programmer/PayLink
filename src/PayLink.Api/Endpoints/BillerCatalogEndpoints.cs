@@ -42,6 +42,11 @@ public static class BillerCatalogEndpoints
         .WithName("GetActiveServicesByBillerCode")
         .AllowAnonymous();
 
+        endpoints.MapGet("/admin/billers", async (IAdminBillerCatalogReader reader, CancellationToken cancellationToken) =>
+            Results.Ok(await reader.GetAllBillersAsync(cancellationToken)))
+            .WithName("AdminGetAllBillers")
+            .RequireAuthorization(policy => policy.RequireRole("Admin"));
+
         endpoints.MapPost("/admin/billers", (
             CreateBillerRequest request,
             HttpContext http,
@@ -56,7 +61,7 @@ public static class BillerCatalogEndpoints
                 return Results.Created($"/admin/billers/{created.Id}", created);
             }))
             .WithName("AdminCreateBiller")
-            .AllowAnonymous();
+            .RequireAuthorization(policy => policy.RequireRole("Admin"));
 
         endpoints.MapPut("/admin/billers/{billerId:int}", (
             int billerId,
@@ -70,7 +75,7 @@ public static class BillerCatalogEndpoints
                 ResolveActor(http),
                 cancellationToken))))
             .WithName("AdminUpdateBiller")
-            .AllowAnonymous();
+            .RequireAuthorization(policy => policy.RequireRole("Admin"));
 
         endpoints.MapPatch("/admin/billers/{billerId:int}/status", (
             int billerId,
@@ -84,7 +89,7 @@ public static class BillerCatalogEndpoints
                 ResolveActor(http),
                 cancellationToken))))
             .WithName("AdminSetBillerStatus")
-            .AllowAnonymous();
+            .RequireAuthorization(policy => policy.RequireRole("Admin"));
 
         endpoints.MapPost("/admin/billers/{billerId:int}/services", (
             int billerId,
@@ -110,7 +115,7 @@ public static class BillerCatalogEndpoints
                 return Results.Created($"/admin/services/{created.ServiceId}", created);
             }))
             .WithName("AdminAddBillerService")
-            .AllowAnonymous();
+            .RequireAuthorization(policy => policy.RequireRole("Admin"));
 
         endpoints.MapPut("/admin/services/{serviceId:int}", (
             int serviceId,
@@ -130,7 +135,7 @@ public static class BillerCatalogEndpoints
                 ResolveActor(http),
                 cancellationToken))))
             .WithName("AdminUpdateBillerService")
-            .AllowAnonymous();
+            .RequireAuthorization(policy => policy.RequireRole("Admin"));
 
         endpoints.MapPatch("/admin/services/{serviceId:int}/status", (
             int serviceId,
@@ -144,7 +149,7 @@ public static class BillerCatalogEndpoints
                 ResolveActor(http),
                 cancellationToken))))
             .WithName("AdminSetBillerServiceStatus")
-            .AllowAnonymous();
+            .RequireAuthorization(policy => policy.RequireRole("Admin"));
 
         return endpoints;
     }

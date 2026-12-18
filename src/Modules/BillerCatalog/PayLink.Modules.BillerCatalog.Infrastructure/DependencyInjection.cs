@@ -23,6 +23,7 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IBillerCatalogRepository, EfBillerCatalogRepository>();
         services.AddScoped<IBillerCatalogReader, EfBillerCatalogReader>();
+        services.AddScoped<IAdminBillerCatalogReader, EfBillerCatalogReader>();
         services.AddScoped<BillerCatalogAdminService>();
 
         return services;

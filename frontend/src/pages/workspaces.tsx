@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { AccountSummary } from '../api/auth';
+import { AdminBillerCatalogSection } from '../components/AdminBillerCatalogSection';
 import { AgentCustomerLookupSection } from '../components/AgentCustomerLookupSection';
 import { AgentPaymentHistorySection } from '../components/AgentPaymentHistorySection';
 import { BillerCatalogInquirySection } from '../components/BillerCatalogInquirySection';
@@ -49,15 +50,19 @@ export function AgentWorkspacePage() {
   );
 }
 
-/** Admin Role Workspace landing view (expanded in subsequent issues). */
+/** Admin Role Workspace landing view with Biller & Biller Service Catalog management. */
 export function AdminWorkspacePage() {
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-      <h1 className="text-xl font-semibold text-slate-900">Admin Workspace</h1>
-      <p className="mt-1 text-sm text-slate-600">
-        Configure Billers, Biller Services, Service Fee rules, accounts, reconciliation, and analytics.
-      </p>
-    </section>
+    <div className="space-y-6">
+      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h1 className="text-xl font-semibold text-slate-900">Admin Workspace</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Configure Billers, Biller Services, Service Fee rules, accounts, reconciliation, and analytics.
+        </p>
+      </section>
+
+      <AdminBillerCatalogSection />
+    </div>
   );
 }
 

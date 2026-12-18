@@ -62,8 +62,11 @@ public sealed class BillInquiryEndpointTests : IClassFixture<LiveElectroCoApiFac
     {
         var (electroServiceId, _) = await _factory.EnsureSeededAsync();
         using var client = _factory.CreateClient();
+        using var adminClient = _factory.CreateClient();
+        adminClient.DefaultRequestHeaders.Remove("X-Test-Role");
+        adminClient.DefaultRequestHeaders.Add("X-Test-Role", "Admin");
 
-        using (var disable = await client.PatchAsJsonAsync($"/admin/services/{electroServiceId}/status", new SetStatusRequest(false)))
+        using (var disable = await adminClient.PatchAsJsonAsync($"/admin/services/{electroServiceId}/status", new SetStatusRequest(false)))
         {
             Assert.Equal(HttpStatusCode.OK, disable.StatusCode);
         }
@@ -78,7 +81,7 @@ public sealed class BillInquiryEndpointTests : IClassFixture<LiveElectroCoApiFac
         }
         finally
         {
-            using var enable = await client.PatchAsJsonAsync($"/admin/services/{electroServiceId}/status", new SetStatusRequest(true));
+            using var enable = await adminClient.PatchAsJsonAsync($"/admin/services/{electroServiceId}/status", new SetStatusRequest(true));
             Assert.Equal(HttpStatusCode.OK, enable.StatusCode);
         }
     }
