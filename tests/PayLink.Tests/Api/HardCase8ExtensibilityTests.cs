@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
@@ -58,7 +59,21 @@ public sealed class HardCase8ApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<ICustomerRiskProfileProvider>();
             services.AddScoped<IWalletGateway, SimulatedWalletGateway>();
             services.AddScoped<ICustomerRiskProfileProvider, SimulatedRiskProfileProvider>();
+
+            services.AddAuthentication(options =>
+                {
+                    options.DefaultAuthenticateScheme = "Test";
+                    options.DefaultChallengeScheme = "Test";
+                })
+                .AddScheme<AuthenticationSchemeOptions, PayLink.Tests.PaymentProcessing.PaymentAuthTestHandler>("Test", _ => { });
         });
+    }
+
+    protected override void ConfigureClient(HttpClient client)
+    {
+        base.ConfigureClient(client);
+        client.DefaultRequestHeaders.Add("X-Test-Role", "Agent");
+        client.DefaultRequestHeaders.Add("X-Test-UserId", "test-agent");
     }
 
     public async Task EnsureDatabasesCreatedAsync()
@@ -139,9 +154,12 @@ public sealed class HardCase8ExtensibilityTests : IClassFixture<HardCase8ApiFact
     {
         await _factory.EnsureDatabasesCreatedAsync();
         using var client = _factory.CreateClient();
+        using var adminClient = _factory.CreateClient();
+        adminClient.DefaultRequestHeaders.Remove("X-Test-Role");
+        adminClient.DefaultRequestHeaders.Add("X-Test-Role", "Admin");
 
         // 1. Onboard the new biller and service purely through the catalog admin API.
-        using var createBillerResponse = await client.PostAsJsonAsync("/admin/billers", new
+        using var createBillerResponse = await adminClient.PostAsJsonAsync("/admin/billers", new
         {
             Code = "GASCO",
             Name = "GasCo"
@@ -150,7 +168,7 @@ public sealed class HardCase8ExtensibilityTests : IClassFixture<HardCase8ApiFact
         var biller = await createBillerResponse.Content.ReadFromJsonAsync<BillerSummary>();
         Assert.NotNull(biller);
 
-        using var addServiceResponse = await client.PostAsJsonAsync($"/admin/billers/{biller.Id}/services", new
+        using var addServiceResponse = await adminClient.PostAsJsonAsync($"/admin/billers/{biller.Id}/services", new
         {
             Code = "GAS_BILL",
             Name = "Gas Bill",

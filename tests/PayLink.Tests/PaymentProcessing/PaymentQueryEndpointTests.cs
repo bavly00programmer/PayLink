@@ -11,7 +11,7 @@ public sealed class PaymentQueryEndpointTests : IClassFixture<PaymentApiFactory>
     public PaymentQueryEndpointTests(PaymentApiFactory factory)
     {
         factory.EnsureDatabase();
-        _client = factory.CreateClient();
+        _client = factory.CreateAgentClient();
     }
 
     private async Task<PaymentResponse> CreatePaymentAsync(decimal amount)
@@ -42,6 +42,38 @@ public sealed class PaymentQueryEndpointTests : IClassFixture<PaymentApiFactory>
         Assert.Equal("Completed", fetched.Status);
         Assert.Equal("Initiated", fetched.History[0].Status);
         Assert.Equal("Completed", fetched.History[^1].Status);
+        Assert.Null(fetched.FailureReason);
+        Assert.False(string.IsNullOrWhiteSpace(fetched.BillerName));
+        Assert.False(string.IsNullOrWhiteSpace(fetched.ServiceName));
+    }
+
+    [Fact]
+    public async Task Failed_And_Unknown_Payments_Expose_FailureReason_And_Biller_Labels_Across_Endpoints()
+    {
+        var failed = await CreatePaymentAsync(13m); // simulated biller refuses amount 13
+        Assert.Equal("Failed", failed.Status);
+        Assert.False(string.IsNullOrWhiteSpace(failed.FailureReason));
+        Assert.False(string.IsNullOrWhiteSpace(failed.BillerName));
+        Assert.False(string.IsNullOrWhiteSpace(failed.ServiceName));
+
+        var unknown = await CreatePaymentAsync(99m); // simulated biller times out on amount 99
+        Assert.Equal("Unknown", unknown.Status);
+        Assert.False(string.IsNullOrWhiteSpace(unknown.FailureReason));
+        Assert.Equal(failed.BillerName, unknown.BillerName);
+        Assert.Equal(failed.ServiceName, unknown.ServiceName);
+
+        var fetchedFailed = await _client.GetFromJsonAsync<PaymentResponse>($"/payments/{failed.Reference}");
+        Assert.NotNull(fetchedFailed);
+        Assert.Equal(failed.FailureReason, fetchedFailed.FailureReason);
+        Assert.Equal(failed.BillerName, fetchedFailed.BillerName);
+        Assert.Equal(failed.ServiceName, fetchedFailed.ServiceName);
+
+        var list = await _client.GetFromJsonAsync<List<PaymentResponse>>("/payments");
+        Assert.NotNull(list);
+        var listedUnknown = Assert.Single(list, p => p.Reference == unknown.Reference);
+        Assert.Equal(unknown.FailureReason, listedUnknown.FailureReason);
+        Assert.Equal(unknown.BillerName, listedUnknown.BillerName);
+        Assert.Equal(unknown.ServiceName, listedUnknown.ServiceName);
     }
 
     [Fact]

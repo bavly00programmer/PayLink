@@ -13,8 +13,8 @@ public sealed class EfRefundRequestRepository(PaymentProcessingDbContext db) : I
         catch (DbUpdateException)
         {
             db.ChangeTracker.Clear();
-            if (await db.RefundRequests.AnyAsync(x => x.PaymentReference == request.PaymentReference, cancellationToken))
-                throw new InvalidOperationException("A refund request already exists for this payment.");
+            if (await HasActiveOrApprovedAsync(request.PaymentReference, cancellationToken))
+                throw new InvalidOperationException("An active or approved refund request already exists for this payment.");
             throw;
         }
     }
@@ -31,4 +31,19 @@ public sealed class EfRefundRequestRepository(PaymentProcessingDbContext db) : I
                 .ToArrayAsync(cancellationToken))
             .OrderBy(x => x.RequestedAtUtc)
             .ToArray();
+
+    public async Task<IReadOnlyList<RefundRequest>> GetByPaymentReferenceAsync(
+        string paymentReference,
+        CancellationToken cancellationToken = default)
+        => (await db.RefundRequests.AsNoTracking()
+                .Where(x => x.PaymentReference == paymentReference)
+                .ToArrayAsync(cancellationToken))
+            .OrderByDescending(x => x.RequestedAtUtc)
+            .ToArray();
+
+    public Task<bool> HasActiveOrApprovedAsync(string paymentReference, CancellationToken cancellationToken = default)
+        => db.RefundRequests.AnyAsync(
+            x => x.PaymentReference == paymentReference
+                 && (x.Status == RefundRequestStatus.PendingApproval || x.Status == RefundRequestStatus.Approved),
+            cancellationToken);
 }

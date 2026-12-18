@@ -54,6 +54,55 @@ public sealed class RefundRequestTests
     }
 
     [Fact]
+    public async Task Support_rejection_with_rationale_removes_request_from_pending_without_crediting_wallet()
+    {
+        await using var fixture = await RefundFixture.CreateAsync();
+        var completed = await fixture.SeedCompletedPaymentAsync("cust-1", 1, 100.00m, 2.50m);
+        var requested = await fixture.Service.RequestAsync("cust-1", completed.Reference, 50.00m, "Duplicate charge");
+
+        var rejected = await fixture.Service.RejectAsync(requested.Id, "support-7", "Biller confirmed the charge was valid");
+
+        Assert.NotNull(rejected);
+        Assert.Equal("Rejected", rejected.Status);
+        Assert.Equal("support-7", rejected.RejectedBy);
+        Assert.Equal("Biller confirmed the charge was valid", rejected.RejectionRationale);
+        Assert.NotNull(rejected.RejectedAtUtc);
+        Assert.Empty(await fixture.Service.GetPendingAsync());
+        Assert.Empty(fixture.Wallet.RefundCredits);
+        Assert.Contains(fixture.Audit.Entries, e => e.Action == "RefundRejected" && e.ActorId == "support-7");
+
+        // Idempotent re-rejection still requires a rationale.
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            fixture.Service.RejectAsync(requested.Id, "support-7", "  "));
+
+        // Idempotent re-rejection does not change the recorded rationale.
+        var rerejected = await fixture.Service.RejectAsync(requested.Id, "support-7", "Retry");
+        Assert.NotNull(rerejected);
+        Assert.Equal("Rejected", rerejected.Status);
+        Assert.Equal("Biller confirmed the charge was valid", rerejected.RejectionRationale);
+
+        // A rejected request can no longer be approved.
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.Service.ApproveAsync(requested.Id, "support-7", "Verified with biller"));
+        Assert.Empty(fixture.Wallet.RefundCredits);
+    }
+
+    [Fact]
+    public async Task Reject_and_approve_require_a_rationale()
+    {
+        await using var fixture = await RefundFixture.CreateAsync();
+        var completed = await fixture.SeedCompletedPaymentAsync("cust-1", 1, 100.00m, 2.50m);
+        var requested = await fixture.Service.RequestAsync("cust-1", completed.Reference, 10.00m, "Wrong bill");
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            fixture.Service.RejectAsync(requested.Id, "support-7", "  "));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            fixture.Service.ApproveAsync(requested.Id, "support-7", ""));
+        Assert.Single(await fixture.Service.GetPendingAsync());
+        Assert.Null(await fixture.Service.RejectAsync(Guid.NewGuid(), "support-7", "No such request"));
+    }
+
+    [Fact]
     public async Task RequestAsync_rejects_non_completed_payment_wrong_owner_or_excess_amount()
     {
         await using var fixture = await RefundFixture.CreateAsync();
@@ -66,6 +115,31 @@ public sealed class RefundRequestTests
             fixture.Service.RequestAsync("cust-1", failed.Reference, 10m, "Failed payment"));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
             fixture.Service.RequestAsync("cust-1", completed.Reference, 52.51m, "Too much"));
+    }
+
+    [Fact]
+    public async Task RequestAsync_rejects_duplicate_pending_or_approved_request_but_allows_resubmission_after_rejection()
+    {
+        await using var fixture = await RefundFixture.CreateAsync();
+        var completed = await fixture.SeedCompletedPaymentAsync("cust-1", 1, 50.00m, 2.50m);
+
+        var first = await fixture.Service.RequestAsync("cust-1", completed.Reference, 20.00m, "First dispute");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.Service.RequestAsync("cust-1", completed.Reference, 20.00m, "Duplicate pending"));
+
+        await fixture.Service.RejectAsync(first.Id, "support-1", "Need more details");
+
+        var second = await fixture.Service.RequestAsync("cust-1", completed.Reference, 20.00m, "Resubmitted dispute");
+        Assert.Equal("PendingApproval", second.Status);
+
+        var allForPayment = await fixture.Service.GetByPaymentReferenceAsync(completed.Reference);
+        Assert.Equal(2, allForPayment.Count);
+
+        await fixture.Service.ApproveAsync(second.Id, "support-1", "Verified");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.Service.RequestAsync("cust-1", completed.Reference, 10.00m, "Duplicate approved"));
     }
 
     private sealed class RecordingAuditLogger : IAuditLogger

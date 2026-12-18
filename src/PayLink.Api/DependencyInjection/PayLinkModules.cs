@@ -82,5 +82,33 @@ public static class PayLinkModules
         await BillerCatalogSeeder.SeedAsync(
             scope.ServiceProvider.GetRequiredService<BillerCatalogDbContext>(),
             cancellationToken);
+        await AccountSeeder.SeedAdminAsync(scope.ServiceProvider, cancellationToken);
+        await AccountSeeder.SeedSampleAccountsAsync(scope.ServiceProvider, cancellationToken);
+
+        var accountsDb = scope.ServiceProvider.GetRequiredService<AccountsDbContext>();
+        var userIdsByEmail = await accountsDb.Users
+            .Where(u => u.Email != null)
+            .ToDictionaryAsync(u => u.Email!, u => u.Id, StringComparer.OrdinalIgnoreCase, cancellationToken);
+
+        var billerDb = scope.ServiceProvider.GetRequiredService<BillerCatalogDbContext>();
+        var billerServiceIds = await billerDb.Billers
+            .SelectMany(b => b.Services.Select(s => s.Id))
+            .OrderBy(id => id)
+            .ToListAsync(cancellationToken);
+
+        await PaymentProcessingSeeder.SeedAsync(
+            scope.ServiceProvider.GetRequiredService<PaymentProcessingDbContext>(),
+            userIdsByEmail,
+            billerServiceIds,
+            cancellationToken);
+        await ReconciliationSeeder.SeedAsync(
+            scope.ServiceProvider.GetRequiredService<ReconciliationDbContext>(),
+            billerServiceIds,
+            cancellationToken);
+        await NotificationsSeeder.SeedAsync(
+            scope.ServiceProvider.GetRequiredService<NotificationsDbContext>(),
+            userIdsByEmail,
+            billerServiceIds,
+            cancellationToken);
     }
 }

@@ -73,6 +73,9 @@ services:
       BillerIntegration__TopUpNet__CallbackSecret: "dev-topupnet-callback-secret"
       Database__MigrateOnStartup: "true"
       Workers__Enabled: "true"
+      AdminSeed__Email: ${ADMIN_SEED_EMAIL:-admin@paylink.local}
+      AdminSeed__Password: ${ADMIN_SEED_PASSWORD:-PayLinkAdmin!2026}
+      AdminSeed__FullName: ${ADMIN_SEED_FULL_NAME:-PayLink Administrator}
     depends_on:
       db-init:
         condition: service_completed_successfully
@@ -81,6 +84,17 @@ services:
       mock-aquaco:
         condition: service_started
       mock-topupnet:
+        condition: service_started
+
+  frontend:
+    image: paylink-frontend:${PAYLINK_IMAGE_TAG:-latest}
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3000:80"
+    depends_on:
+      api:
         condition: service_started
 
 volumes:

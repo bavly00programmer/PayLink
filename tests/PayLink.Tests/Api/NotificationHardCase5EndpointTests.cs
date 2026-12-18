@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -54,7 +55,21 @@ public sealed class SmsOutageNotificationApiFactory : WebApplicationFactory<Prog
             services.RemoveAll<ICustomerRiskProfileProvider>();
             services.AddScoped<IWalletGateway, SimulatedWalletGateway>();
             services.AddScoped<ICustomerRiskProfileProvider, SimulatedRiskProfileProvider>();
+
+            services.AddAuthentication(options =>
+                {
+                    options.DefaultAuthenticateScheme = "Test";
+                    options.DefaultChallengeScheme = "Test";
+                })
+                .AddScheme<AuthenticationSchemeOptions, PayLink.Tests.PaymentProcessing.PaymentAuthTestHandler>("Test", _ => { });
         });
+    }
+
+    protected override void ConfigureClient(HttpClient client)
+    {
+        base.ConfigureClient(client);
+        client.DefaultRequestHeaders.Add("X-Test-Role", "Agent");
+        client.DefaultRequestHeaders.Add("X-Test-UserId", "test-agent");
     }
 
     public async Task<int> EnsureSeededAsync()

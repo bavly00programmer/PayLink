@@ -38,6 +38,13 @@ public sealed class EfFeesAndCommissionsRepository(FeesAndCommissionsDbContext d
     public Task<AgentCommission?> GetByPaymentReferenceAsync(string paymentReference, CancellationToken cancellationToken = default)
         => db.AgentCommissions.FirstOrDefaultAsync(x => x.PaymentReference == paymentReference, cancellationToken);
 
+    public async Task<IReadOnlyList<AgentCommission>> GetByAgentIdAsync(string agentId, CancellationToken cancellationToken = default)
+        => (await db.AgentCommissions.AsNoTracking()
+            .Where(x => x.AgentId == agentId)
+            .ToListAsync(cancellationToken))
+            .OrderByDescending(x => x.UpdatedAt)
+            .ToList();
+
     public async Task AddAsync(AgentCommission commission, CancellationToken cancellationToken = default)
     {
         db.AgentCommissions.Add(commission);

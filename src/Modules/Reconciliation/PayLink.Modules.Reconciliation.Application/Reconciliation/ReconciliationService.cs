@@ -20,11 +20,14 @@ public interface ISettlementJobRepository
 {
     Task AddAsync(SettlementJob job, CancellationToken cancellationToken = default);
     Task<SettlementJob?> FindAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<SettlementJob>> ListRecentAsync(int limit = 20, CancellationToken cancellationToken = default);
     Task SaveAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Guid>> PendingAsync(CancellationToken cancellationToken = default);
 }
 
 public sealed record SettlementJobDto(Guid Id, string Status, Guid? ReportId, string? Error);
+public sealed record SettlementJobSummaryDto(Guid Id, int BillerServiceId, DateOnly SettlementDate,
+    string FileName, DateTimeOffset SubmittedAtUtc, string Status, Guid? ReportId, string? Error);
 
 public sealed class SettlementSubmissionService(ISettlementJobRepository jobs,
     PayLink.BuildingBlocks.Contracts.IIntegrationEventPublisher events, TimeProvider clock)
@@ -44,7 +47,18 @@ public sealed class SettlementSubmissionService(ISettlementJobRepository jobs,
         return job is null ? null : ToDto(job);
     }
 
+    public async Task<IReadOnlyList<SettlementJobSummaryDto>> ListRecentAsync(int limit = 20,
+        CancellationToken cancellationToken = default)
+    {
+        var clampedLimit = Math.Clamp(limit, 1, 100);
+        var recent = await jobs.ListRecentAsync(clampedLimit, cancellationToken);
+        return recent.Select(ToSummaryDto).ToArray();
+    }
+
     private static SettlementJobDto ToDto(SettlementJob job) => new(job.Id, job.Status.ToString(), job.ReportId, job.Error);
+    private static SettlementJobSummaryDto ToSummaryDto(SettlementJob job) => new(
+        job.Id, job.BillerServiceId, job.SettlementDate, job.FileName,
+        job.SubmittedAtUtc, job.Status.ToString(), job.ReportId, job.Error);
 }
 
 public sealed class SettlementJobProcessor(ISettlementJobRepository jobs, ISettlementReportRepository reports,

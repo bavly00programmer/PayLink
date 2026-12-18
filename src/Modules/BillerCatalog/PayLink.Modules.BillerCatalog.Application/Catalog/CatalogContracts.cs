@@ -47,6 +47,14 @@ public interface IBillerCatalogReader
     Task<BillerServiceDetails?> GetServiceByCodeAsync(string serviceCode, CancellationToken cancellationToken = default);
 }
 
+/// <summary>
+/// Admin read contract returning both active and inactive billers and services for catalog management.
+/// </summary>
+public interface IAdminBillerCatalogReader
+{
+    Task<IReadOnlyList<BillerSummary>> GetAllBillersAsync(CancellationToken cancellationToken = default);
+}
+
 public interface IBillerCatalogRepository
 {
     Task<Biller?> FindBillerByIdAsync(int billerId, CancellationToken cancellationToken = default);

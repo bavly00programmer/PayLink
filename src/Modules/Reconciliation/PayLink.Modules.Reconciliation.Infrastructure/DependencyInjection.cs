@@ -14,7 +14,7 @@ public static class DependencyInjection
         {
             sql.MigrationsAssembly(typeof(DependencyInjection).Assembly.FullName);
             sql.MigrationsHistoryTable("__EFMigrationsHistory", "reconciliation");
-        }));
+        }).ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning)));
         services.AddScoped<ISettlementReportRepository, EfSettlementReportRepository>();
         services.AddScoped<ReconciliationService>();
         services.AddScoped<ISettlementJobRepository, EfSettlementJobRepository>();

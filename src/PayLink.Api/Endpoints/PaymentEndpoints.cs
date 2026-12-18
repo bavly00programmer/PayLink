@@ -2,9 +2,11 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Options;
 using PayLink.Api.Integrations;
+using PayLink.Modules.Accounts.Application.Accounts;
 using PayLink.Modules.BillerCatalog.Application.Catalog;
 using PayLink.Modules.BillerCatalog.Domain.Billers;
 using PayLink.Modules.FeesAndCommissions.Application.Contracts;
+using PayLink.Modules.Notifications.Application.Notifications;
 using PayLink.Modules.PaymentProcessing.Application.Payments;
 using PayLink.Modules.PaymentProcessing.Domain.Payments;
 
@@ -19,6 +21,7 @@ public sealed record InitiatePaymentRequest(
 public sealed record PaymentHistoryItem(string Status, DateTimeOffset OccurredAt);
 public sealed record RefundRequestBody(decimal Amount, string DisputeReason);
 public sealed record ApproveRefundBody(string Rationale);
+public sealed record RejectRefundBody(string Rationale);
 
 public sealed record PaymentResponse(
     string Reference,
@@ -28,9 +31,17 @@ public sealed record PaymentResponse(
     decimal FeeAmount,
     decimal TotalAmount,
     string Status,
-    IReadOnlyList<PaymentHistoryItem> History)
+    IReadOnlyList<PaymentHistoryItem> History,
+    string? FailureReason = null,
+    string? BillerName = null,
+    string? ServiceName = null,
+    string? CustomerName = null,
+    string? CustomerEmail = null)
 {
-    public static PaymentResponse From(Payment p) => new(
+    public static PaymentResponse From(
+        Payment p,
+        BillerServiceDetails? service = null,
+        AccountIdentityDto? customer = null) => new(
         p.Reference,
         p.CustomerId,
         p.BillerServiceId,
@@ -38,7 +49,12 @@ public sealed record PaymentResponse(
         p.FeeAmount,
         p.TotalAmount,
         p.Status.ToString(),
-        p.History.Select(h => new PaymentHistoryItem(h.Status.ToString(), h.OccurredAt)).ToList());
+        p.History.Select(h => new PaymentHistoryItem(h.Status.ToString(), h.OccurredAt)).ToList(),
+        p.FailureReason,
+        service?.BillerName,
+        service?.Name,
+        customer?.FullName,
+        customer?.Email);
 }
 
 public static class PaymentEndpoints
@@ -55,6 +71,13 @@ public static class PaymentEndpoints
             TimeProvider clock,
             CancellationToken cancellationToken) =>
         {
+            var userId = GetUserId(httpContext.User);
+            if (string.IsNullOrWhiteSpace(userId))
+                return Results.Unauthorized();
+
+            if (httpContext.User.IsInRole("Customer") && !string.Equals(request.CustomerId, userId, StringComparison.Ordinal))
+                return Results.Forbid();
+
             var idempotencyKey = httpContext.Request.Headers["Idempotency-Key"].ToString();
             if (string.IsNullOrWhiteSpace(idempotencyKey))
                 return Results.Problem("The Idempotency-Key header is required.", statusCode: StatusCodes.Status400BadRequest);
@@ -72,9 +95,7 @@ public static class PaymentEndpoints
             var serviceFee = configPromoActive ? 0.00m : feeQuote.ServiceFee;
             var promotionApplied = configPromoActive || feeQuote.PromotionApplied;
 
-            var agentId = httpContext.User.IsInRole("Agent")
-                ? httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? httpContext.User.FindFirstValue("sub")
-                : null;
+            var agentId = httpContext.User.IsInRole("Agent") ? userId : null;
             var command = new InitiatePaymentCommand(
                 request.CustomerId,
                 idempotencyKey,
@@ -86,21 +107,96 @@ public static class PaymentEndpoints
                 PromotionApplied: promotionApplied);
             var payment = await payments.InitiateAsync(command, cancellationToken);
 
-            return Results.Ok(PaymentResponse.From(payment));
+            return Results.Ok(PaymentResponse.From(payment, service));
         })
         .WithName("InitiatePayment")
-        .AllowAnonymous();
+        .RequireAuthorization(policy => policy.RequireRole("Customer", "Agent"));
+
+        endpoints.MapGet("/payments", async (
+            ClaimsPrincipal user,
+            IPaymentReader reader,
+            IAdminBillerCatalogReader adminCatalog,
+            IAccountManagementService accounts,
+            CancellationToken cancellationToken) =>
+        {
+            var userId = GetUserId(user);
+            if (string.IsNullOrWhiteSpace(userId))
+                return Results.Unauthorized();
+
+            IReadOnlyList<Payment> payments;
+            if (user.IsInRole("Customer"))
+                payments = await reader.GetByCustomerIdAsync(userId, cancellationToken);
+            else if (user.IsInRole("Agent"))
+                payments = await reader.GetByAgentIdAsync(userId, cancellationToken);
+            else
+                return Results.Forbid();
+
+            var billers = await adminCatalog.GetAllBillersAsync(cancellationToken);
+            var servicesById = billers.SelectMany(b => b.Services).ToDictionary(s => s.ServiceId);
+            var customersById = await accounts.GetAccountIdentitiesAsync(
+                payments.Select(p => p.CustomerId),
+                cancellationToken);
+
+            return Results.Ok(payments
+                .Select(p => PaymentResponse.From(
+                    p,
+                    servicesById.GetValueOrDefault(p.BillerServiceId),
+                    customersById.GetValueOrDefault(p.CustomerId)))
+                .ToList());
+        })
+        .WithName("GetPayments")
+        .RequireAuthorization(policy => policy.RequireRole("Customer", "Agent"));
 
         endpoints.MapGet("/payments/{reference}", async (
             string reference,
+            ClaimsPrincipal user,
             IPaymentReader reader,
+            IBillerCatalogReader catalogReader,
             CancellationToken cancellationToken) =>
         {
-            var payment = await reader.FindByReferenceAsync(reference, cancellationToken);
-            return payment is null ? Results.NotFound() : Results.Ok(PaymentResponse.From(payment));
+            var (payment, error) = await AuthorizePaymentAccessAsync(reference, user, reader, cancellationToken);
+            if (error is not null)
+                return error;
+
+            var service = await catalogReader.GetServiceByIdAsync(payment!.BillerServiceId, cancellationToken);
+            return Results.Ok(PaymentResponse.From(payment!, service));
         })
         .WithName("GetPayment")
-        .AllowAnonymous();
+        .RequireAuthorization(policy => policy.RequireRole("Customer", "Agent", "SupportEmployee"));
+
+        endpoints.MapGet("/payments/{reference}/notifications", async (
+            string reference,
+            ClaimsPrincipal user,
+            IPaymentReader paymentReader,
+            INotificationReader notificationReader,
+            CancellationToken cancellationToken) =>
+        {
+            var (_, error) = await AuthorizePaymentAccessAsync(reference, user, paymentReader, cancellationToken);
+            if (error is not null)
+                return error;
+
+            var notifications = await notificationReader.GetByPaymentReferenceAsync(reference, cancellationToken);
+            return Results.Ok(notifications);
+        })
+        .WithName("GetPaymentNotifications")
+        .RequireAuthorization(policy => policy.RequireRole("Customer", "Agent", "SupportEmployee"));
+
+        endpoints.MapGet("/payments/{reference}/refund-requests", async (
+            string reference,
+            ClaimsPrincipal user,
+            IPaymentReader paymentReader,
+            RefundService refunds,
+            CancellationToken cancellationToken) =>
+        {
+            var (_, error) = await AuthorizePaymentAccessAsync(reference, user, paymentReader, cancellationToken);
+            if (error is not null)
+                return error;
+
+            var items = await refunds.GetByPaymentReferenceAsync(reference, cancellationToken);
+            return Results.Ok(items);
+        })
+        .WithName("GetPaymentRefundRequests")
+        .RequireAuthorization(policy => policy.RequireRole("Customer", "Agent", "SupportEmployee"));
 
         endpoints.MapPost("/payments/{reference}/refund-requests", async (
             string reference, RefundRequestBody request, ClaimsPrincipal user, RefundService refunds,
@@ -140,8 +236,50 @@ public static class PaymentEndpoints
         .WithName("ApproveRefundRequest")
         .RequireAuthorization(policy => policy.RequireRole("SupportEmployee"));
 
+        endpoints.MapPost("/support/refund-requests/{id:guid}/reject", async (
+            Guid id, RejectRefundBody request, ClaimsPrincipal user, RefundService refunds, CancellationToken cancellationToken) =>
+        {
+            var supportId = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub");
+            if (supportId is null) return Results.Unauthorized();
+            try
+            {
+                var result = await refunds.RejectAsync(id, supportId, request.Rationale, cancellationToken);
+                return result is null ? Results.NotFound() : Results.Ok(result);
+            }
+            catch (ArgumentException ex) { return Results.BadRequest(new { message = ex.Message }); }
+            catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
+        })
+        .WithName("RejectRefundRequest")
+        .RequireAuthorization(policy => policy.RequireRole("SupportEmployee"));
+
         return endpoints;
     }
+
+    private static async Task<(Payment? Payment, IResult? Error)> AuthorizePaymentAccessAsync(
+        string reference,
+        ClaimsPrincipal user,
+        IPaymentReader reader,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetUserId(user);
+        if (string.IsNullOrWhiteSpace(userId))
+            return (null, Results.Unauthorized());
+
+        var payment = await reader.FindByReferenceAsync(reference, cancellationToken);
+        if (payment is null)
+            return (null, Results.NotFound());
+
+        if (user.IsInRole("Customer") && !string.Equals(payment.CustomerId, userId, StringComparison.Ordinal))
+            return (null, Results.Forbid());
+
+        if (user.IsInRole("Agent") && !string.Equals(payment.AgentId, userId, StringComparison.Ordinal))
+            return (null, Results.Forbid());
+
+        return (payment, null);
+    }
+
+    private static string? GetUserId(ClaimsPrincipal user)
+        => user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub");
 
     private static bool HasActiveConfigPromotion(string billerCode, FeePromotionOptions options, DateTimeOffset now)
         => options.Promotions.Any(p =>

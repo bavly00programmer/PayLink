@@ -4,7 +4,7 @@ using PayLink.Modules.BillerCatalog.Domain.Billers;
 
 namespace PayLink.Modules.BillerCatalog.Infrastructure.Persistence;
 
-public sealed class EfBillerCatalogReader(BillerCatalogDbContext db) : IBillerCatalogReader
+public sealed class EfBillerCatalogReader(BillerCatalogDbContext db) : IBillerCatalogReader, IAdminBillerCatalogReader
 {
     public async Task<IReadOnlyList<BillerSummary>> GetActiveBillersAsync(CancellationToken cancellationToken = default)
     {
@@ -12,6 +12,18 @@ public sealed class EfBillerCatalogReader(BillerCatalogDbContext db) : IBillerCa
             .AsNoTracking()
             .Where(b => b.IsActive)
             .Include(b => b.Services.Where(s => s.IsActive))
+            .ThenInclude(s => s.RequiredInputFields)
+            .OrderBy(b => b.Id)
+            .ToListAsync(cancellationToken);
+
+        return billers.Select(CatalogMapper.ToBillerSummary).ToList();
+    }
+
+    public async Task<IReadOnlyList<BillerSummary>> GetAllBillersAsync(CancellationToken cancellationToken = default)
+    {
+        var billers = await db.Billers
+            .AsNoTracking()
+            .Include(b => b.Services)
             .ThenInclude(s => s.RequiredInputFields)
             .OrderBy(b => b.Id)
             .ToListAsync(cancellationToken);

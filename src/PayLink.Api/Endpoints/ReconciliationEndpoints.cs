@@ -29,6 +29,13 @@ public static class ReconciliationEndpoints
             catch (ArgumentException ex) { return Results.BadRequest(new { message = ex.Message }); }
         }).WithName("SubmitSettlementJob").RequireAuthorization(policy => policy.RequireRole("Admin"));
 
+        endpoints.MapGet("/admin/reconciliation/jobs", async (
+            int? limit, SettlementSubmissionService service, CancellationToken cancellationToken) =>
+        {
+            var jobs = await service.ListRecentAsync(limit ?? 20, cancellationToken);
+            return Results.Ok(jobs);
+        }).WithName("ListSettlementJobs").RequireAuthorization(policy => policy.RequireRole("Admin"));
+
         endpoints.MapGet("/admin/reconciliation/jobs/{id:guid}", async (Guid id,
             SettlementSubmissionService service, CancellationToken cancellationToken) =>
         {

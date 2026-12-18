@@ -63,3 +63,21 @@ public interface INotificationChannelSender
 
     Task SendAsync(NotificationMessage message, CancellationToken cancellationToken = default);
 }
+
+public sealed record NotificationStatusItem(
+    NotificationChannel Channel,
+    NotificationStatus Status,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt,
+    DateTimeOffset? SentAt,
+    DateTimeOffset? NextRetryAt);
+
+/// <summary>
+/// Read-only query port for fetching notification delivery statuses for a payment.
+/// </summary>
+public interface INotificationReader
+{
+    Task<IReadOnlyList<NotificationStatusItem>> GetByPaymentReferenceAsync(
+        string paymentReference,
+        CancellationToken cancellationToken = default);
+}

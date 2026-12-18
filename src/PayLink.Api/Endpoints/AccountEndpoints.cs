@@ -67,6 +67,37 @@ public static class AccountEndpoints
         .WithName("CreateAgent")
         .RequireAuthorization(policy => policy.RequireRole("Admin"));
 
+        endpoints.MapGet("/admin/accounts/agents", async (
+            IAccountManagementService accounts,
+            CancellationToken cancellationToken) =>
+        {
+            var agents = await accounts.ListAgentsAsync(cancellationToken);
+            return Results.Ok(agents);
+        })
+        .WithName("ListAdminAgents")
+        .RequireAuthorization(policy => policy.RequireRole("Admin"));
+
+        endpoints.MapPost("/admin/accounts/support-employees", async (
+            CreateSupportEmployeeRequest request,
+            ClaimsPrincipal user,
+            IAccountManagementService accounts,
+            IAuditLogger audit,
+            TimeProvider clock,
+            CancellationToken cancellationToken) =>
+        {
+            var created = await accounts.CreateSupportEmployeeAsync(request, cancellationToken);
+            await audit.LogAsync(new AuditEntry(
+                GetUserId(user) ?? "admin",
+                "SupportEmployeeCreated",
+                "SupportEmployee",
+                created.UserId,
+                clock.GetUtcNow(),
+                $"Email={created.Email}"), cancellationToken);
+            return Results.Created("/accounts/me", created);
+        })
+        .WithName("CreateSupportEmployee")
+        .RequireAuthorization(policy => policy.RequireRole("Admin"));
+
         endpoints.MapPatch("/admin/accounts/customers/{customerId}/verification", async (
             string customerId,
             UpgradeVerificationRequest request,
@@ -109,6 +140,17 @@ public static class AccountEndpoints
             CancellationToken cancellationToken) =>
             SetCustomerBlockAsync(customerId, block: false, user, accounts, audit, clock, cancellationToken))
         .WithName("UnblockCustomer")
+        .RequireAuthorization(policy => policy.RequireRole("Admin", "SupportEmployee"));
+
+        endpoints.MapGet("/admin/customers", async (
+            string? query,
+            IAccountManagementService accounts,
+            CancellationToken cancellationToken) =>
+        {
+            var customers = await accounts.SearchCustomersAsync(query, cancellationToken);
+            return Results.Ok(customers);
+        })
+        .WithName("ListAdminCustomers")
         .RequireAuthorization(policy => policy.RequireRole("Admin", "SupportEmployee"));
 
         endpoints.MapGet("/accounts/me", async (
@@ -168,6 +210,20 @@ public static class AccountEndpoints
         })
         .WithName("TopUpMyWallet")
         .RequireAuthorization();
+
+        endpoints.MapGet("/agents/customers/lookup", async (
+            string? query,
+            IAccountManagementService accounts,
+            CancellationToken cancellationToken) =>
+        {
+            if (string.IsNullOrWhiteSpace(query))
+                return Results.BadRequest(new { message = "Customer email or ID is required." });
+
+            var customer = await accounts.LookupCustomerAsync(query, cancellationToken);
+            return customer is null ? Results.NotFound() : Results.Ok(customer);
+        })
+        .WithName("LookupCustomerForAgent")
+        .RequireAuthorization(policy => policy.RequireRole("Agent"));
 
         endpoints.MapPost("/agents/wallet-top-ups", async (
             AgentCashTopUpRequest request,

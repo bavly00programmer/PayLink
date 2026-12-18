@@ -21,6 +21,7 @@ public interface IFeesAndCommissionsService
     Task<bool> DisablePromotionAsync(Guid promotionId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<PromotionView>> GetPromotionsAsync(int billerServiceId, CancellationToken cancellationToken = default);
     Task<AgentCommissionResult> ProcessAgentCommissionAsync(AgentCommissionRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<AgentCommissionResult>> GetAgentCommissionsAsync(string agentId, CancellationToken cancellationToken = default);
 }
 
 public interface IPromotionRepository
@@ -34,6 +35,7 @@ public interface IPromotionRepository
 public interface IAgentCommissionRepository
 {
     Task<AgentCommission?> GetByPaymentReferenceAsync(string paymentReference, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<AgentCommission>> GetByAgentIdAsync(string agentId, CancellationToken cancellationToken = default);
     Task AddAsync(AgentCommission commission, CancellationToken cancellationToken = default);
     Task UpdateAsync(AgentCommission commission, CancellationToken cancellationToken = default);
 }

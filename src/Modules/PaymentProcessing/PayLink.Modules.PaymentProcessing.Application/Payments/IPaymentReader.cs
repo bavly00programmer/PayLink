@@ -5,6 +5,8 @@ namespace PayLink.Modules.PaymentProcessing.Application.Payments;
 public interface IPaymentReader
 {
     Task<Payment?> FindByReferenceAsync(string reference, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Payment>> GetByCustomerIdAsync(string customerId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Payment>> GetByAgentIdAsync(string agentId, CancellationToken cancellationToken = default);
 }
 
 public sealed record ReconciliationPaymentSnapshot(
