@@ -5,6 +5,7 @@ using PayLink.Api.Integrations;
 using PayLink.Modules.BillerCatalog.Application.Catalog;
 using PayLink.Modules.BillerCatalog.Domain.Billers;
 using PayLink.Modules.FeesAndCommissions.Application.Contracts;
+using PayLink.Modules.Notifications.Application.Notifications;
 using PayLink.Modules.PaymentProcessing.Application.Payments;
 using PayLink.Modules.PaymentProcessing.Domain.Payments;
 
@@ -102,23 +103,27 @@ public static class PaymentEndpoints
             IPaymentReader reader,
             CancellationToken cancellationToken) =>
         {
-            var userId = GetUserId(user);
-            if (string.IsNullOrWhiteSpace(userId))
-                return Results.Unauthorized();
-
-            var payment = await reader.FindByReferenceAsync(reference, cancellationToken);
-            if (payment is null)
-                return Results.NotFound();
-
-            if (user.IsInRole("Customer") && !string.Equals(payment.CustomerId, userId, StringComparison.Ordinal))
-                return Results.Forbid();
-
-            if (user.IsInRole("Agent") && !string.Equals(payment.AgentId, userId, StringComparison.Ordinal))
-                return Results.Forbid();
-
-            return Results.Ok(PaymentResponse.From(payment));
+            var (payment, error) = await AuthorizePaymentAccessAsync(reference, user, reader, cancellationToken);
+            return error is not null ? error : Results.Ok(PaymentResponse.From(payment!));
         })
         .WithName("GetPayment")
+        .RequireAuthorization(policy => policy.RequireRole("Customer", "Agent"));
+
+        endpoints.MapGet("/payments/{reference}/notifications", async (
+            string reference,
+            ClaimsPrincipal user,
+            IPaymentReader paymentReader,
+            INotificationReader notificationReader,
+            CancellationToken cancellationToken) =>
+        {
+            var (_, error) = await AuthorizePaymentAccessAsync(reference, user, paymentReader, cancellationToken);
+            if (error is not null)
+                return error;
+
+            var notifications = await notificationReader.GetByPaymentReferenceAsync(reference, cancellationToken);
+            return Results.Ok(notifications);
+        })
+        .WithName("GetPaymentNotifications")
         .RequireAuthorization(policy => policy.RequireRole("Customer", "Agent"));
 
         endpoints.MapPost("/payments/{reference}/refund-requests", async (
@@ -160,6 +165,29 @@ public static class PaymentEndpoints
         .RequireAuthorization(policy => policy.RequireRole("SupportEmployee"));
 
         return endpoints;
+    }
+
+    private static async Task<(Payment? Payment, IResult? Error)> AuthorizePaymentAccessAsync(
+        string reference,
+        ClaimsPrincipal user,
+        IPaymentReader reader,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetUserId(user);
+        if (string.IsNullOrWhiteSpace(userId))
+            return (null, Results.Unauthorized());
+
+        var payment = await reader.FindByReferenceAsync(reference, cancellationToken);
+        if (payment is null)
+            return (null, Results.NotFound());
+
+        if (user.IsInRole("Customer") && !string.Equals(payment.CustomerId, userId, StringComparison.Ordinal))
+            return (null, Results.Forbid());
+
+        if (user.IsInRole("Agent") && !string.Equals(payment.AgentId, userId, StringComparison.Ordinal))
+            return (null, Results.Forbid());
+
+        return (payment, null);
     }
 
     private static string? GetUserId(ClaimsPrincipal user)

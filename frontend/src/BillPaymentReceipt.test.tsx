@@ -400,7 +400,7 @@ describe('Idempotent Bill Payment, polling, and Receipt', () => {
         });
       }
 
-      if (url.startsWith('/api/payments/') && method === 'GET') {
+      if (url.startsWith('/api/payments/') && !url.endsWith('/notifications') && method === 'GET') {
         getPaymentCalls += 1;
       }
 

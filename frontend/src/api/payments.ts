@@ -36,9 +36,28 @@ export interface PaymentResponse {
   history: PaymentHistoryItem[];
 }
 
+export type NotificationChannel = 'SMS' | 'Email' | 'Push' | (string & {});
+
+export type NotificationStatus =
+  | 'Pending'
+  | 'PendingRetry'
+  | 'Sent'
+  | 'Undelivered'
+  | (string & {});
+
+export interface PaymentNotificationStatus {
+  channel: NotificationChannel;
+  status: NotificationStatus;
+  createdAt: string;
+  updatedAt: string | null;
+  sentAt: string | null;
+  nextRetryAt: string | null;
+}
+
 /** TanStack Query keys for payment status and receipt queries. */
 export const paymentKeys = {
   byReference: (reference: string) => ['payments', reference] as const,
+  notifications: (reference: string) => ['payments', reference, 'notifications'] as const,
 };
 
 /** Returns true while a payment is in an async pending state awaiting Biller Callback resolution. */
@@ -71,4 +90,15 @@ export function fetchPaymentByReference(
   signal?: AbortSignal,
 ): Promise<PaymentResponse> {
   return apiFetch<PaymentResponse>(`/payments/${encodeURIComponent(reference)}`, { signal });
+}
+
+/** Fetches read-only notification delivery statuses per channel for a payment reference. */
+export function fetchPaymentNotifications(
+  reference: string,
+  signal?: AbortSignal,
+): Promise<PaymentNotificationStatus[]> {
+  return apiFetch<PaymentNotificationStatus[]>(
+    `/payments/${encodeURIComponent(reference)}/notifications`,
+    { signal },
+  );
 }

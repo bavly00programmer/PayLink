@@ -1,4 +1,12 @@
-import type { PaymentResponse, PaymentStatus } from '../api/payments';
+import { useQuery } from '@tanstack/react-query';
+import {
+  fetchPaymentNotifications,
+  paymentKeys,
+  type NotificationStatus,
+  type PaymentNotificationStatus,
+  type PaymentResponse,
+  type PaymentStatus,
+} from '../api/payments';
 
 interface PaymentReceiptCardProps {
   payment: PaymentResponse;
@@ -37,13 +45,56 @@ function getOutcomeHint(status: PaymentStatus): string | null {
   }
 }
 
-/** Displays a payment's reference, fee breakdown, and status transition history. */
+function getNotificationBadgeClasses(status: NotificationStatus): string {
+  switch (status) {
+    case 'Sent':
+      return 'border-emerald-200 bg-emerald-50 text-emerald-800';
+    case 'PendingRetry':
+      return 'border-amber-200 bg-amber-50 text-amber-800';
+    case 'Undelivered':
+      return 'border-rose-200 bg-rose-50 text-rose-800';
+    default:
+      return 'border-sky-200 bg-sky-50 text-sky-800';
+  }
+}
+
+function formatNotificationTimestamp(item: PaymentNotificationStatus): string {
+  if (item.sentAt) {
+    return `Sent ${new Date(item.sentAt).toLocaleString()}`;
+  }
+  if (item.nextRetryAt) {
+    return `Next retry ${new Date(item.nextRetryAt).toLocaleString()}`;
+  }
+  if (item.updatedAt) {
+    return `Updated ${new Date(item.updatedAt).toLocaleString()}`;
+  }
+  return `Queued ${new Date(item.createdAt).toLocaleString()}`;
+}
+
+/** Displays a payment's reference, fee breakdown, status history, and notification delivery status. */
 export function PaymentReceiptCard({
   payment,
   isPolling,
   onStartNewPayment,
 }: PaymentReceiptCardProps) {
   const outcomeHint = getOutcomeHint(payment.status);
+  const notificationsQuery = useQuery({
+    queryKey: paymentKeys.notifications(payment.reference),
+    queryFn: ({ signal }) => fetchPaymentNotifications(payment.reference, signal),
+    refetchInterval: (query) => {
+      if (query.state.status === 'error') {
+        return false;
+      }
+      const items = query.state.data;
+      if (!items) {
+        return false;
+      }
+      const hasActiveDelivery = items.some(
+        (item) => item.status === 'Pending' || item.status === 'PendingRetry',
+      );
+      return isPolling || hasActiveDelivery ? 2000 : false;
+    },
+  });
 
   return (
     <section
@@ -116,6 +167,47 @@ export function PaymentReceiptCard({
           ))}
         </ol>
       </div>
+
+      <section
+        aria-label="Notification Status"
+        className="mt-4 border-t border-slate-200 pt-3"
+      >
+        <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+          Notification Status
+        </h4>
+        {notificationsQuery.isLoading ? (
+          <p className="mt-2 text-xs text-slate-500">Loading notification status...</p>
+        ) : notificationsQuery.isError ? (
+          <p className="mt-2 text-xs text-slate-500">
+            Notification status is currently unavailable.
+          </p>
+        ) : !notificationsQuery.data || notificationsQuery.data.length === 0 ? (
+          <p className="mt-2 text-xs text-slate-500">No notifications dispatched yet.</p>
+        ) : (
+          <ul className="mt-2 space-y-1.5">
+            {notificationsQuery.data.map((item) => (
+              <li
+                key={item.channel}
+                className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="font-medium text-slate-900">{item.channel}</span>
+                  <span
+                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${getNotificationBadgeClasses(
+                      item.status,
+                    )}`}
+                  >
+                    {item.status}
+                  </span>
+                </div>
+                <span className="font-mono text-slate-500">
+                  {formatNotificationTimestamp(item)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <div className="mt-4 flex justify-end">
         <button

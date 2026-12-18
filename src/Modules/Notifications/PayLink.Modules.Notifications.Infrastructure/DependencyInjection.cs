@@ -30,6 +30,7 @@ public static class DependencyInjection
         services.AddScoped<NotificationEventService>();
         services.AddScoped<NotificationDispatcher>();
         services.AddScoped<NotificationRetryProcessor>();
+        services.AddScoped<INotificationReader, NotificationReader>();
 
         services.AddTransient<INotificationChannelSender, SimulatedSmsSender>();
         services.AddTransient<INotificationChannelSender, SimulatedEmailSender>();
