@@ -106,6 +106,7 @@ describe('Customer payment history and refund request flow', () => {
           },
         ]);
       }
+      if (url === '/api/payments/PAY-200/refund-requests') return jsonResponse([]);
 
       throw new Error(`Unexpected fetch to ${url}`);
     });
@@ -151,6 +152,7 @@ describe('Customer payment history and refund request flow', () => {
       if (url === '/api/billers') return jsonResponse([]);
       if (url === '/api/payments') return jsonResponse(SAMPLE_PAYMENTS);
       if (url === '/api/payments/PAY-200/notifications') return jsonResponse([]);
+      if (url === '/api/payments/PAY-200/refund-requests' && method === 'GET') return jsonResponse([]);
       if (url === '/api/payments/PAY-200/refund-requests' && method === 'POST') {
         capturedBody = JSON.parse(String(init?.body)) as { amount: number; disputeReason: string };
         return jsonResponse(
@@ -180,7 +182,7 @@ describe('Customer payment history and refund request flow', () => {
     fireEvent.click(viewButtons[0]);
 
     const refundSection = await within(historySection).findByRole('region', { name: 'Refund Request' });
-    const amountInput = within(refundSection).getByLabelText(/Refund Amount/i);
+    const amountInput = await within(refundSection).findByLabelText(/Refund Amount/i);
     const reasonInput = within(refundSection).getByLabelText(/Dispute Reason/i);
 
     fireEvent.change(amountInput, { target: { value: '155' } });
@@ -216,6 +218,7 @@ describe('Customer payment history and refund request flow', () => {
       if (url === '/api/payments') return jsonResponse(SAMPLE_PAYMENTS);
       if (url === '/api/payments/PAY-100/notifications') return jsonResponse([]);
       if (url === '/api/payments/PAY-200/notifications') return jsonResponse([]);
+      if (url === '/api/payments/PAY-200/refund-requests' && method === 'GET') return jsonResponse([]);
       if (url === '/api/payments/PAY-200/refund-requests' && method === 'POST') {
         refundPostCount += 1;
         return jsonResponse({ message: 'A refund request already exists for this payment.' }, 409);
@@ -239,7 +242,7 @@ describe('Customer payment history and refund request flow', () => {
     const refundSection = await within(historySection).findByRole('region', { name: 'Refund Request' });
 
     // Client-side validation: missing dispute reason
-    fireEvent.click(within(refundSection).getByRole('button', { name: 'Submit Refund Request' }));
+    fireEvent.click(await within(refundSection).findByRole('button', { name: 'Submit Refund Request' }));
     expect(await within(refundSection).findByRole('alert')).toHaveTextContent(/Dispute reason is required/i);
     expect(refundPostCount).toBe(0);
 
@@ -309,6 +312,7 @@ describe('Customer payment history and refund request flow', () => {
         return jsonResponse(pollCount >= 1 ? completedPayment : pendingPayment);
       }
       if (url === '/api/payments/PAY-POLL-1/notifications') return jsonResponse([]);
+      if (url === '/api/payments/PAY-POLL-1/refund-requests') return jsonResponse([]);
 
       throw new Error(`Unexpected fetch to ${url}`);
     });
@@ -329,5 +333,188 @@ describe('Customer payment history and refund request flow', () => {
       },
       { timeout: 4000 },
     );
+  });
+
+  it('displays existing refund requests with status badge and Support rationale, and locks form for PendingApproval or Approved', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+
+      if (url === '/api/accounts/me') return jsonResponse(CUSTOMER_ACCOUNT);
+      if (url === '/api/wallet') {
+        return jsonResponse({
+          ownerUserId: 'cust-1',
+          currency: 'EGP',
+          availableBalance: 500,
+          heldBalance: 0,
+        });
+      }
+      if (url === '/api/wallet/ledger') return jsonResponse([]);
+      if (url === '/api/billers') return jsonResponse([]);
+      if (url === '/api/payments') return jsonResponse(SAMPLE_PAYMENTS);
+      if (url === '/api/payments/PAY-200/notifications') return jsonResponse([]);
+      if (url === '/api/payments/PAY-200/refund-requests') {
+        return jsonResponse([
+          {
+            id: 'ref-approved',
+            paymentReference: 'PAY-200',
+            customerId: 'cust-1',
+            amount: 155,
+            disputeReason: 'Duplicate charge',
+            status: 'Approved',
+            requestedAtUtc: '2026-12-18T12:05:00Z',
+            approvedBy: 'support-1',
+            approvalRationale: 'Confirmed duplicate with biller',
+            approvedAtUtc: '2026-12-18T12:10:00Z',
+            rejectedBy: null,
+            rejectionRationale: null,
+            rejectedAtUtc: null,
+          },
+        ]);
+      }
+
+      throw new Error(`Unexpected fetch to ${url}`);
+    });
+
+    renderCustomerWorkspace();
+
+    const historySection = await screen.findByRole('region', { name: 'Payment History' });
+    const viewButtons = await within(historySection).findAllByRole('button', { name: 'View Receipt' });
+    fireEvent.click(viewButtons[0]);
+
+    const refundSection = await within(historySection).findByRole('region', { name: 'Refund Request' });
+    expect(await within(refundSection).findByText('Approved')).toBeInTheDocument();
+    expect(within(refundSection).getByText('EGP 155.00')).toBeInTheDocument();
+    expect(within(refundSection).getByText(/Duplicate charge/)).toBeInTheDocument();
+    expect(within(refundSection).getByText(/Confirmed duplicate with biller/)).toBeInTheDocument();
+    expect(
+      within(refundSection).queryByRole('button', { name: 'Submit Refund Request' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('displays Rejected refund rationale while keeping the form unlocked for resubmission, then locks after submit', async () => {
+    let submitted = false;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = init?.method ?? 'GET';
+
+      if (url === '/api/accounts/me') return jsonResponse(CUSTOMER_ACCOUNT);
+      if (url === '/api/wallet') {
+        return jsonResponse({
+          ownerUserId: 'cust-1',
+          currency: 'EGP',
+          availableBalance: 500,
+          heldBalance: 0,
+        });
+      }
+      if (url === '/api/wallet/ledger') return jsonResponse([]);
+      if (url === '/api/billers') return jsonResponse([]);
+      if (url === '/api/payments') return jsonResponse(SAMPLE_PAYMENTS);
+      if (url === '/api/payments/PAY-200/notifications') return jsonResponse([]);
+      if (url === '/api/payments/PAY-200/refund-requests' && method === 'GET') {
+        return jsonResponse(
+          submitted
+            ? [
+                {
+                  id: 'ref-new',
+                  paymentReference: 'PAY-200',
+                  customerId: 'cust-1',
+                  amount: 155,
+                  disputeReason: 'Updated evidence',
+                  status: 'PendingApproval',
+                  requestedAtUtc: '2026-12-18T12:20:00Z',
+                  approvedBy: null,
+                  approvalRationale: null,
+                  approvedAtUtc: null,
+                  rejectedBy: null,
+                  rejectionRationale: null,
+                  rejectedAtUtc: null,
+                },
+                {
+                  id: 'ref-old',
+                  paymentReference: 'PAY-200',
+                  customerId: 'cust-1',
+                  amount: 155,
+                  disputeReason: 'First dispute',
+                  status: 'Rejected',
+                  requestedAtUtc: '2026-12-18T12:05:00Z',
+                  approvedBy: null,
+                  approvalRationale: null,
+                  approvedAtUtc: null,
+                  rejectedBy: 'support-1',
+                  rejectionRationale: 'Need receipt attachment',
+                  rejectedAtUtc: '2026-12-18T12:10:00Z',
+                },
+              ]
+            : [
+                {
+                  id: 'ref-old',
+                  paymentReference: 'PAY-200',
+                  customerId: 'cust-1',
+                  amount: 155,
+                  disputeReason: 'First dispute',
+                  status: 'Rejected',
+                  requestedAtUtc: '2026-12-18T12:05:00Z',
+                  approvedBy: null,
+                  approvalRationale: null,
+                  approvedAtUtc: null,
+                  rejectedBy: 'support-1',
+                  rejectionRationale: 'Need receipt attachment',
+                  rejectedAtUtc: '2026-12-18T12:10:00Z',
+                },
+              ],
+        );
+      }
+      if (url === '/api/payments/PAY-200/refund-requests' && method === 'POST') {
+        submitted = true;
+        return jsonResponse(
+          {
+            id: 'ref-new',
+            paymentReference: 'PAY-200',
+            customerId: 'cust-1',
+            amount: 155,
+            disputeReason: 'Updated evidence',
+            status: 'PendingApproval',
+            requestedAtUtc: '2026-12-18T12:20:00Z',
+            approvedBy: null,
+            approvalRationale: null,
+            approvedAtUtc: null,
+            rejectedBy: null,
+            rejectionRationale: null,
+            rejectedAtUtc: null,
+          },
+          201,
+        );
+      }
+
+      throw new Error(`Unexpected fetch to ${method} ${url}`);
+    });
+
+    renderCustomerWorkspace();
+
+    const historySection = await screen.findByRole('region', { name: 'Payment History' });
+    const viewButtons = await within(historySection).findAllByRole('button', { name: 'View Receipt' });
+    fireEvent.click(viewButtons[0]);
+
+    const refundSection = await within(historySection).findByRole('region', { name: 'Refund Request' });
+    expect(await within(refundSection).findByText('Rejected')).toBeInTheDocument();
+    expect(within(refundSection).getByText(/Need receipt attachment/)).toBeInTheDocument();
+
+    // Form is still available when only Rejected exists
+    fireEvent.change(within(refundSection).getByLabelText(/Dispute Reason/i), {
+      target: { value: 'Updated evidence' },
+    });
+    fireEvent.click(within(refundSection).getByRole('button', { name: 'Submit Refund Request' }));
+
+    expect(
+      await within(refundSection).findByText(
+        /Refund request submitted \(PendingApproval\) for EGP 155\.00/i,
+      ),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        within(refundSection).queryByRole('button', { name: 'Submit Refund Request' }),
+      ).not.toBeInTheDocument();
+    });
   });
 });

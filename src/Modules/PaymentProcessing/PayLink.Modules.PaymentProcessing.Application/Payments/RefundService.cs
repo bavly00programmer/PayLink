@@ -15,6 +15,8 @@ public interface IRefundRequestRepository
     Task<RefundRequest?> FindAsync(Guid id, CancellationToken cancellationToken = default);
     Task UpdateAsync(RefundRequest request, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<RefundRequest>> GetPendingAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<RefundRequest>> GetByPaymentReferenceAsync(string paymentReference, CancellationToken cancellationToken = default);
+    Task<bool> HasActiveOrApprovedAsync(string paymentReference, CancellationToken cancellationToken = default);
 }
 
 public sealed class RefundService(IPaymentReader payments, IRefundRequestRepository requests,
@@ -27,6 +29,8 @@ public sealed class RefundService(IPaymentReader payments, IRefundRequestReposit
         if (payment is null || payment.CustomerId != customerId || payment.Status != PaymentStatus.Completed)
             throw new InvalidOperationException("Only the owner of a completed payment can request a refund.");
         if (amount > payment.TotalAmount) throw new ArgumentOutOfRangeException(nameof(amount), "Refund cannot exceed the original payment total.");
+        if (await requests.HasActiveOrApprovedAsync(paymentReference, cancellationToken))
+            throw new InvalidOperationException("An active or approved refund request already exists for this payment.");
         var request = RefundRequest.Create(paymentReference, customerId, amount, reason, clock.GetUtcNow());
         await requests.AddAsync(request, cancellationToken);
         await audit.LogAsync(new AuditEntry(customerId, "RefundRequested", "RefundRequest", request.Id.ToString(),
@@ -71,6 +75,13 @@ public sealed class RefundService(IPaymentReader payments, IRefundRequestReposit
     public async Task<IReadOnlyList<RefundRequestDto>> GetPendingAsync(CancellationToken cancellationToken = default)
     {
         return (await requests.GetPendingAsync(cancellationToken)).Select(ToDto).ToArray();
+    }
+
+    public async Task<IReadOnlyList<RefundRequestDto>> GetByPaymentReferenceAsync(
+        string paymentReference,
+        CancellationToken cancellationToken = default)
+    {
+        return (await requests.GetByPaymentReferenceAsync(paymentReference, cancellationToken)).Select(ToDto).ToArray();
     }
 
     private static RefundRequestDto ToDto(RefundRequest request) => new(request.Id, request.PaymentReference,

@@ -65,7 +65,7 @@ namespace PayLink.Modules.PaymentProcessing.Infrastructure.Persistence.Migration
                     b.Property<DateTimeOffset>("RequestedAtUtc").HasColumnType("datetimeoffset");
                     b.Property<string>("Status").IsRequired().HasMaxLength(32).HasColumnType("nvarchar(32)");
                     b.HasKey("Id");
-                    b.HasIndex("PaymentReference").IsUnique();
+                    b.HasIndex("PaymentReference").IsUnique().HasFilter("Status IN ('PendingApproval', 'Approved')");
                     b.ToTable("refund_requests", "paymentprocessing");
                 });
 

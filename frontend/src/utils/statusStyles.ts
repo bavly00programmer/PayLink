@@ -1,4 +1,4 @@
-import type { NotificationStatus, PaymentStatus } from '../api/payments';
+import type { NotificationStatus, PaymentStatus, RefundRequestStatus } from '../api/payments';
 
 export type PromotionStatus = 'Active' | 'Scheduled' | 'Ended' | 'Disabled';
 
@@ -61,4 +61,18 @@ export function getActiveStatusBadgeClasses(isActive: boolean): string {
 /** Returns unified Tailwind badge classes for a customer account block status. */
 export function getAccountStatusBadgeClasses(isBlocked: boolean): string {
   return isBlocked ? BADGE_TONES.danger : BADGE_TONES.success;
+}
+
+/** Returns unified Tailwind badge classes for a refund request status. */
+export function getRefundRequestStatusBadgeClasses(status: RefundRequestStatus): string {
+  switch (status) {
+    case 'Approved':
+      return BADGE_TONES.success;
+    case 'Rejected':
+      return BADGE_TONES.danger;
+    case 'PendingApproval':
+      return BADGE_TONES.warning;
+    default:
+      return BADGE_TONES.info;
+  }
 }

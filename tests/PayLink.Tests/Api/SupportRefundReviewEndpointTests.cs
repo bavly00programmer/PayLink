@@ -122,6 +122,96 @@ public sealed class SupportRefundReviewEndpointTests : IClassFixture<AccountBloc
         Assert.Equal(HttpStatusCode.Conflict, rejectResp.StatusCode);
     }
 
+    [Fact]
+    public async Task Customer_can_view_own_payment_refund_requests_and_other_users_receive_403()
+    {
+        await _factory.ResetDatabasesAsync();
+        var (ownerId, reference) = await SeedPendingRefundAsync("PAY-CUST-REF-1", "Duplicate charge", 35.00m);
+
+        using var anonClient = _factory.CreateClient();
+        using var ownerClient = _factory.CreateRoleClient("Customer", ownerId);
+        using var otherCustomerClient = _factory.CreateRoleClient("Customer", "other-cust");
+        using var supportClient = _factory.CreateRoleClient("SupportEmployee", "support-1");
+
+        using var anonResp = await anonClient.GetAsync($"/payments/{reference}/refund-requests");
+        Assert.Equal(HttpStatusCode.Unauthorized, anonResp.StatusCode);
+
+        using var otherResp = await otherCustomerClient.GetAsync($"/payments/{reference}/refund-requests");
+        Assert.Equal(HttpStatusCode.Forbidden, otherResp.StatusCode);
+
+        using var missingResp = await ownerClient.GetAsync("/payments/PAY-DOES-NOT-EXIST/refund-requests");
+        Assert.Equal(HttpStatusCode.NotFound, missingResp.StatusCode);
+
+        using var ownerPendingResp = await ownerClient.GetAsync($"/payments/{reference}/refund-requests");
+        Assert.Equal(HttpStatusCode.OK, ownerPendingResp.StatusCode);
+        var pendingList = await ownerPendingResp.Content.ReadFromJsonAsync<List<RefundRequestDto>>();
+        Assert.NotNull(pendingList);
+        var pendingItem = Assert.Single(pendingList);
+        Assert.Equal("PendingApproval", pendingItem.Status);
+        Assert.Equal(35.00m, pendingItem.Amount);
+        Assert.Equal("Duplicate charge", pendingItem.DisputeReason);
+
+        using var approveResp = await supportClient.PostAsJsonAsync(
+            $"/support/refund-requests/{pendingItem.Id}/approve",
+            new { Rationale = "Confirmed duplicate with biller" });
+        Assert.Equal(HttpStatusCode.OK, approveResp.StatusCode);
+
+        var approvedList = await ownerClient.GetFromJsonAsync<List<RefundRequestDto>>($"/payments/{reference}/refund-requests");
+        Assert.NotNull(approvedList);
+        var approvedItem = Assert.Single(approvedList);
+        Assert.Equal("Approved", approvedItem.Status);
+        Assert.Equal("Confirmed duplicate with biller", approvedItem.ApprovalRationale);
+    }
+
+    [Fact]
+    public async Task Duplicate_active_or_approved_refund_request_returns_409_while_rejected_allows_resubmission()
+    {
+        await _factory.ResetDatabasesAsync();
+        var (ownerId, reference) = await SeedPendingRefundAsync("PAY-DUP-1", "First dispute", 30.00m);
+
+        using var ownerClient = _factory.CreateRoleClient("Customer", ownerId);
+        using var supportClient = _factory.CreateRoleClient("SupportEmployee", "support-1");
+
+        // PendingApproval exists -> 409 Conflict
+        using var dupPendingResp = await ownerClient.PostAsJsonAsync(
+            $"/payments/{reference}/refund-requests",
+            new { Amount = 30.00m, DisputeReason = "Duplicate attempt" });
+        Assert.Equal(HttpStatusCode.Conflict, dupPendingResp.StatusCode);
+
+        // Support rejects the first request
+        var existing = Assert.Single(await GetPendingAsync(supportClient));
+        using var rejectResp = await supportClient.PostAsJsonAsync(
+            $"/support/refund-requests/{existing.Id}/reject",
+            new { Rationale = "Insufficient evidence" });
+        Assert.Equal(HttpStatusCode.OK, rejectResp.StatusCode);
+
+        var afterRejectList = await ownerClient.GetFromJsonAsync<List<RefundRequestDto>>($"/payments/{reference}/refund-requests");
+        Assert.NotNull(afterRejectList);
+        var rejectedItem = Assert.Single(afterRejectList);
+        Assert.Equal("Rejected", rejectedItem.Status);
+        Assert.Equal("Insufficient evidence", rejectedItem.RejectionRationale);
+
+        // After rejection, Customer can submit a new refund request -> 201 Created
+        using var resubmitResp = await ownerClient.PostAsJsonAsync(
+            $"/payments/{reference}/refund-requests",
+            new { Amount = 30.00m, DisputeReason = "Updated evidence" });
+        Assert.Equal(HttpStatusCode.Created, resubmitResp.StatusCode);
+        var resubmitted = await resubmitResp.Content.ReadFromJsonAsync<RefundRequestDto>();
+        Assert.NotNull(resubmitted);
+
+        // Support approves the second request
+        using var approveResp = await supportClient.PostAsJsonAsync(
+            $"/support/refund-requests/{resubmitted.Id}/approve",
+            new { Rationale = "Verified with biller" });
+        Assert.Equal(HttpStatusCode.OK, approveResp.StatusCode);
+
+        // Approved exists -> 409 Conflict
+        using var dupApprovedResp = await ownerClient.PostAsJsonAsync(
+            $"/payments/{reference}/refund-requests",
+            new { Amount = 30.00m, DisputeReason = "Another attempt" });
+        Assert.Equal(HttpStatusCode.Conflict, dupApprovedResp.StatusCode);
+    }
+
     private static async Task<List<RefundRequestDto>> GetPendingAsync(HttpClient supportClient)
     {
         var pending = await supportClient.GetFromJsonAsync<List<RefundRequestDto>>("/support/refund-requests");

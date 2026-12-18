@@ -85,6 +85,7 @@ export const paymentKeys = {
   list: ['payments', 'list'] as const,
   byReference: (reference: string) => ['payments', reference] as const,
   notifications: (reference: string) => ['payments', reference, 'notifications'] as const,
+  refundRequests: (reference: string) => ['payments', reference, 'refund-requests'] as const,
 };
 
 /** Returns true while a payment is in an async pending state awaiting Biller Callback resolution. */
@@ -122,6 +123,17 @@ export function fetchPaymentByReference(
   signal?: AbortSignal,
 ): Promise<PaymentResponse> {
   return apiFetch<PaymentResponse>(`/payments/${encodeURIComponent(reference)}`, { signal });
+}
+
+/** Fetches refund requests submitted for a payment by reference. */
+export function fetchPaymentRefundRequests(
+  reference: string,
+  signal?: AbortSignal,
+): Promise<RefundRequestDto[]> {
+  return apiFetch<RefundRequestDto[]>(
+    `/payments/${encodeURIComponent(reference)}/refund-requests`,
+    { signal },
+  );
 }
 
 /** Submits a customer refund request for a completed payment. */

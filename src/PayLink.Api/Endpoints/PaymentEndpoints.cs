@@ -163,6 +163,23 @@ public static class PaymentEndpoints
         .WithName("GetPaymentNotifications")
         .RequireAuthorization(policy => policy.RequireRole("Customer", "Agent", "SupportEmployee"));
 
+        endpoints.MapGet("/payments/{reference}/refund-requests", async (
+            string reference,
+            ClaimsPrincipal user,
+            IPaymentReader paymentReader,
+            RefundService refunds,
+            CancellationToken cancellationToken) =>
+        {
+            var (_, error) = await AuthorizePaymentAccessAsync(reference, user, paymentReader, cancellationToken);
+            if (error is not null)
+                return error;
+
+            var items = await refunds.GetByPaymentReferenceAsync(reference, cancellationToken);
+            return Results.Ok(items);
+        })
+        .WithName("GetPaymentRefundRequests")
+        .RequireAuthorization(policy => policy.RequireRole("Customer", "Agent", "SupportEmployee"));
+
         endpoints.MapPost("/payments/{reference}/refund-requests", async (
             string reference, RefundRequestBody request, ClaimsPrincipal user, RefundService refunds,
             CancellationToken cancellationToken) =>

@@ -117,6 +117,31 @@ public sealed class RefundRequestTests
             fixture.Service.RequestAsync("cust-1", completed.Reference, 52.51m, "Too much"));
     }
 
+    [Fact]
+    public async Task RequestAsync_rejects_duplicate_pending_or_approved_request_but_allows_resubmission_after_rejection()
+    {
+        await using var fixture = await RefundFixture.CreateAsync();
+        var completed = await fixture.SeedCompletedPaymentAsync("cust-1", 1, 50.00m, 2.50m);
+
+        var first = await fixture.Service.RequestAsync("cust-1", completed.Reference, 20.00m, "First dispute");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.Service.RequestAsync("cust-1", completed.Reference, 20.00m, "Duplicate pending"));
+
+        await fixture.Service.RejectAsync(first.Id, "support-1", "Need more details");
+
+        var second = await fixture.Service.RequestAsync("cust-1", completed.Reference, 20.00m, "Resubmitted dispute");
+        Assert.Equal("PendingApproval", second.Status);
+
+        var allForPayment = await fixture.Service.GetByPaymentReferenceAsync(completed.Reference);
+        Assert.Equal(2, allForPayment.Count);
+
+        await fixture.Service.ApproveAsync(second.Id, "support-1", "Verified");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.Service.RequestAsync("cust-1", completed.Reference, 10.00m, "Duplicate approved"));
+    }
+
     private sealed class RecordingAuditLogger : IAuditLogger
     {
         public List<AuditEntry> Entries { get; } = [];
