@@ -446,4 +446,73 @@ describe('Idempotent Bill Payment, polling, and Receipt', () => {
     );
     expect(getPaymentCalls).toBe(0);
   });
+
+  it('resets Idempotency-Key and keeps Pay Bill wording on non-retryable 4xx payment failures', async () => {
+    const sentKeys: string[] = [];
+    let attempt = 0;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = init?.method ?? 'GET';
+
+      if (url === '/api/accounts/me') return jsonResponse(CUSTOMER_ACCOUNT);
+      if (url === '/api/wallet') {
+        return jsonResponse({
+          ownerUserId: 'cust-1',
+          currency: 'EGP',
+          availableBalance: 500,
+          heldBalance: 0,
+        });
+      }
+      if (url === '/api/wallet/ledger') return jsonResponse([]);
+      if (url === '/api/billers') return jsonResponse(SAMPLE_BILLERS);
+
+      if (url === '/api/payments' && method === 'POST') {
+        attempt += 1;
+        const headers = new Headers(init?.headers);
+        sentKeys.push(headers.get('Idempotency-Key') ?? '');
+
+        if (attempt === 1) {
+          return jsonResponse({ detail: 'Insufficient wallet balance.' }, 422);
+        }
+
+        return jsonResponse({
+          reference: 'PAY-4XX-RECOVERED',
+          customerId: 'cust-1',
+          billerServiceId: 10,
+          billAmount: 75,
+          feeAmount: 2.5,
+          totalAmount: 77.5,
+          status: 'Completed',
+          history: [{ status: 'Completed', occurredAt: '2026-12-18T12:00:01Z' }],
+        });
+      }
+
+      return jsonResponse({ message: `Unexpected ${method} ${url}` }, 404);
+    });
+
+    renderCustomerWorkspace('/customer');
+
+    await screen.findByText('Available Balance');
+    fireEvent.click(screen.getByRole('tab', { name: /pay bills/i }));
+
+    const meterInput = await screen.findByLabelText(/Meter Number/i);
+    fireEvent.change(meterInput, { target: { value: '998877' } });
+
+    const amountInput = screen.getByLabelText(/Direct Bill Amount/i);
+    fireEvent.change(amountInput, { target: { value: '75' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Pay Bill/i }));
+    await screen.findByText(/Insufficient wallet balance\./i);
+
+    expect(screen.queryByRole('button', { name: /Retry Payment/i })).not.toBeInTheDocument();
+    const payButton = screen.getByRole('button', { name: /Pay Bill/i });
+    fireEvent.click(payButton);
+
+    await screen.findByText('PAY-4XX-RECOVERED');
+    expect(sentKeys).toHaveLength(2);
+    expect(sentKeys[0]).toBeTruthy();
+    expect(sentKeys[1]).toBeTruthy();
+    expect(sentKeys[1]).not.toBe(sentKeys[0]);
+  });
 });

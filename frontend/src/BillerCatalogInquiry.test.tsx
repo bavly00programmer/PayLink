@@ -106,11 +106,42 @@ const SAMPLE_BILLERS = [
       },
     ],
   },
+  {
+    id: 3,
+    code: 'NETCO',
+    name: 'NetCo',
+    isActive: true,
+    services: [
+      {
+        serviceId: 30,
+        billerId: 3,
+        billerCode: 'NETCO',
+        billerName: 'NetCo',
+        billerIsActive: true,
+        code: 'NETCO_BATCH',
+        name: 'Enterprise Fiber Batch',
+        feeCategory: 'Internet',
+        integrationMode: 'Batch',
+        minAmount: 50,
+        maxAmount: 5000,
+        isActive: true,
+        requiredInputFields: [
+          {
+            fieldName: 'AccountNumber',
+            displayName: 'Account Number',
+            dataType: 'string',
+            isRequired: true,
+          },
+        ],
+      },
+    ],
+  },
 ];
 
 function mockFetch(options?: {
   account?: AccountSummary;
   inquiryHandler?: (body: { billerServiceId: number; customerInput: Record<string, string> }) => Promise<Response>;
+  feeQuoteHandler?: (url: string) => Promise<Response>;
 }) {
   const account = options?.account ?? CUSTOMER_ACCOUNT;
 
@@ -152,6 +183,23 @@ function mockFetch(options?: {
           feeAmount: 4.5,
           totalAmount: 150.0,
           externalReference: 'INQ-9001',
+        }),
+      );
+    }
+    if (url.includes('/fees/quote')) {
+      if (options?.feeQuoteHandler) {
+        return options.feeQuoteHandler(url);
+      }
+      const parsedUrl = new URL(url, 'http://localhost');
+      const billAmount = Number(parsedUrl.searchParams.get('billAmount') ?? '0');
+      const serviceFee = Number((billAmount * 0.03).toFixed(2));
+      return Promise.resolve(
+        jsonResponse({
+          billAmount,
+          serviceFee,
+          totalAmount: Number((billAmount + serviceFee).toFixed(2)),
+          promotionApplied: false,
+          promotionName: null,
         }),
       );
     }
@@ -267,7 +315,24 @@ describe('Biller Catalog browsing and schema-driven Bill Inquiry', () => {
       }
       if (url.endsWith('/wallet/ledger')) return Promise.resolve(jsonResponse([]));
       if (url.endsWith('/billers')) return Promise.resolve(jsonResponse(customBillers));
-      return Promise.reject(new Error(`Unexpected fetch to ${url}`));
+      if (url.includes('/fees/quote')) {
+      if (options?.feeQuoteHandler) {
+        return options.feeQuoteHandler(url);
+      }
+      const parsedUrl = new URL(url, 'http://localhost');
+      const billAmount = Number(parsedUrl.searchParams.get('billAmount') ?? '0');
+      const serviceFee = Number((billAmount * 0.03).toFixed(2));
+      return Promise.resolve(
+        jsonResponse({
+          billAmount,
+          serviceFee,
+          totalAmount: Number((billAmount + serviceFee).toFixed(2)),
+          promotionApplied: false,
+          promotionName: null,
+        }),
+      );
+    }
+    return Promise.reject(new Error(`Unexpected fetch to ${url}`));
     });
 
     renderWorkspace('/customer?tab=pay-bills');
@@ -372,5 +437,101 @@ describe('Biller Catalog browsing and schema-driven Bill Inquiry', () => {
 
     const summary = await screen.findByLabelText(/bill inquiry result/i);
     expect(summary).toHaveTextContent('INQ-9001');
+  });
+
+  it('clears prior Bill Inquiry Summary when any Customer Input field is edited', async () => {
+    mockFetch();
+    renderWorkspace('/customer?tab=pay-bills');
+
+    const meterInput = await screen.findByLabelText(/meter number/i);
+    fireEvent.change(meterInput, { target: { value: 'MTR-12345' } });
+    fireEvent.click(screen.getByRole('button', { name: /run bill inquiry/i }));
+
+    expect(await screen.findByLabelText(/bill inquiry result/i)).toBeInTheDocument();
+
+    fireEvent.change(meterInput, { target: { value: 'MTR-99999' } });
+
+    expect(screen.queryByLabelText(/bill inquiry result/i)).not.toBeInTheDocument();
+  });
+
+  it('clears Bill Inquiry Summary when Direct Bill Amount is entered so it cannot silently override the summary', async () => {
+    mockFetch();
+    renderWorkspace('/customer?tab=pay-bills');
+
+    const meterInput = await screen.findByLabelText(/meter number/i);
+    fireEvent.change(meterInput, { target: { value: 'MTR-12345' } });
+    fireEvent.click(screen.getByRole('button', { name: /run bill inquiry/i }));
+
+    expect(await screen.findByLabelText(/bill inquiry result/i)).toBeInTheDocument();
+
+    const directAmountInput = screen.getByLabelText(/direct bill amount/i);
+    fireEvent.change(directAmountInput, { target: { value: '200' } });
+
+    expect(screen.queryByLabelText(/bill inquiry result/i)).not.toBeInTheDocument();
+  });
+
+  it('fetches GET /fees/quote for Direct Bill Amount without prior Bill Inquiry and previews bill amount, Service Fee, promotion status, and total', async () => {
+    let capturedQuoteUrl: string | null = null;
+    mockFetch({
+      feeQuoteHandler: (url) => {
+        capturedQuoteUrl = url;
+        return Promise.resolve(
+          jsonResponse({
+            billAmount: 100,
+            serviceFee: 1.5,
+            totalAmount: 101.5,
+            promotionApplied: true,
+            promotionName: 'Summer Top-Up Promo',
+          }),
+        );
+      },
+    });
+
+    renderWorkspace('/customer?tab=pay-bills');
+
+    const billerSelect = await screen.findByLabelText(/^biller$/i);
+    fireEvent.change(billerSelect, { target: { value: 'TOPUPNET' } });
+
+    const mobileInput = await screen.findByLabelText(/mobile number/i);
+    fireEvent.change(mobileInput, { target: { value: '01012345678' } });
+
+    const directAmountInput = screen.getByLabelText(/direct bill amount/i);
+    fireEvent.change(directAmountInput, { target: { value: '100' } });
+
+    const preview = await screen.findByLabelText(/service fee quote preview/i);
+    expect(preview).toHaveTextContent('EGP 100.00');
+    expect(preview).toHaveTextContent('EGP 1.50');
+    expect(preview).toHaveTextContent('EGP 101.50');
+    expect(preview).toHaveTextContent('Summer Top-Up Promo');
+    expect(capturedQuoteUrl).toContain('/fees/quote?');
+    expect(capturedQuoteUrl).toContain('billerServiceId=20');
+    expect(capturedQuoteUrl).toContain('category=MobileTopUp');
+    expect(capturedQuoteUrl).toContain('billAmount=100');
+  });
+
+  it('shows an explicit batch-only notice and disables live Bill Inquiry and payment controls for Batch-mode services', async () => {
+    const fetchSpy = mockFetch();
+    renderWorkspace('/customer?tab=pay-bills');
+
+    const billerSelect = await screen.findByLabelText(/^biller$/i);
+    fireEvent.change(billerSelect, { target: { value: 'NETCO' } });
+
+    const batchNotice = await screen.findByLabelText(/batch service notice/i);
+    expect(batchNotice).toHaveTextContent(/batch/i);
+
+    const inquiryButton = screen.getByRole('button', { name: /run bill inquiry/i });
+    expect(inquiryButton).toBeDisabled();
+
+    const directAmountInput = screen.getByLabelText(/direct bill amount/i);
+    expect(directAmountInput).toBeDisabled();
+
+    expect(screen.queryByRole('button', { name: /pay bill/i })).not.toBeInTheDocument();
+
+    fireEvent.click(inquiryButton);
+    const inquiryCalls = fetchSpy.mock.calls.filter(([input]) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      return url.endsWith('/bill-inquiries');
+    });
+    expect(inquiryCalls).toHaveLength(0);
   });
 });

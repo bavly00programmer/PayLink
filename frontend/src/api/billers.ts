@@ -3,10 +3,8 @@ import { apiFetch } from './client';
 export type ServiceFeeCategory =
   | 'Electricity'
   | 'Water'
-  | 'Gas'
   | 'MobileTopUp'
   | 'Internet'
-  | 'Government'
   | (string & {});
 
 export type BillerIntegrationMode = 'LiveSync' | 'LiveAsync' | 'Batch' | (string & {});

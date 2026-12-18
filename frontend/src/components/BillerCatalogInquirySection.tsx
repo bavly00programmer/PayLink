@@ -11,6 +11,11 @@ import {
   type RequiredInputField,
 } from '../api/billers';
 import { ApiError } from '../api/client';
+import {
+  FEE_SERVICE_CATEGORIES,
+  fetchFeeQuote,
+  type FeeServiceCategory,
+} from '../api/fees';
 import { formatEgp } from '../utils/format';
 import {
   fetchPaymentByReference,
@@ -113,7 +118,9 @@ export function BillerCatalogInquirySection({
 
   const [directBillAmount, setDirectBillAmount] = useState<string>('');
   const [agentCustomerId, setAgentCustomerId] = useState<string>('');
-  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [paymentError, setPaymentError] = useState<{ message: string; retryable: boolean } | null>(
+    null,
+  );
   const [activePayment, setActivePayment] = useState<PaymentResponse | null>(null);
   const idempotencyKeyRef = useRef<string | null>(null);
   const refreshedPaymentRefs = useRef<Set<string>>(new Set());
@@ -121,8 +128,7 @@ export function BillerCatalogInquirySection({
   useEffect(() => {
     if (!isAgent || selectedCustomerId === undefined) return;
     setAgentCustomerId(selectedCustomerId ?? '');
-    idempotencyKeyRef.current = null;
-    setPaymentError(null);
+    clearPaymentErrorState();
   }, [isAgent, selectedCustomerId]);
 
   const billersQuery = useQuery({
@@ -155,10 +161,51 @@ export function BillerCatalogInquirySection({
     return activeServices.find((s) => s.serviceId === selectedServiceId) ?? activeServices[0];
   }, [activeServices, selectedServiceId]);
 
+  const isBatchService = effectiveService?.integrationMode === 'Batch';
+
   const effectiveServiceIdRef = useRef<number | null>(null);
   useEffect(() => {
     effectiveServiceIdRef.current = effectiveService?.serviceId ?? null;
   }, [effectiveService]);
+
+  const parsedDirectAmount = directBillAmount.trim() ? Number(directBillAmount) : null;
+  const isValidDirectAmount =
+    parsedDirectAmount !== null &&
+    Number.isFinite(parsedDirectAmount) &&
+    parsedDirectAmount > 0 &&
+    effectiveService !== null &&
+    parsedDirectAmount >= effectiveService.minAmount &&
+    parsedDirectAmount <= effectiveService.maxAmount;
+  const isSupportedFeeCategory =
+    effectiveService !== null &&
+    (FEE_SERVICE_CATEGORIES as readonly string[]).includes(effectiveService.feeCategory);
+  const canFetchFeeQuote =
+    effectiveService !== null &&
+    !isBatchService &&
+    inquiryResult === null &&
+    isValidDirectAmount &&
+    isSupportedFeeCategory;
+
+  const feeQuoteQuery = useQuery({
+    queryKey: [
+      'fees',
+      'quote',
+      effectiveService?.serviceId ?? 0,
+      effectiveService?.feeCategory ?? '',
+      parsedDirectAmount ?? 0,
+    ] as const,
+    queryFn: ({ signal }) =>
+      fetchFeeQuote(
+        {
+          billerServiceId: effectiveService!.serviceId,
+          category: effectiveService!.feeCategory as FeeServiceCategory,
+          billAmount: parsedDirectAmount!,
+        },
+        signal,
+      ),
+    enabled: canFetchFeeQuote,
+    retry: false,
+  });
 
   const inquiryMutation = useMutation({
     mutationFn: submitBillInquiry,
@@ -210,10 +257,14 @@ export function BillerCatalogInquirySection({
       }
     },
     onError: (error) => {
-      if (!isRetryablePaymentError(error)) {
+      const retryable = isRetryablePaymentError(error);
+      if (!retryable) {
         idempotencyKeyRef.current = null;
       }
-      setPaymentError(error instanceof Error ? error.message : 'Unable to initiate payment.');
+      setPaymentError({
+        message: error instanceof Error ? error.message : 'Unable to initiate payment.',
+        retryable,
+      });
     },
   });
 
@@ -239,9 +290,19 @@ export function BillerCatalogInquirySection({
     }
   }, [pollingQuery.data, invalidateWalletForPayment]);
 
-  function resetPaymentState() {
+  function clearPaymentErrorState() {
     idempotencyKeyRef.current = null;
     setPaymentError(null);
+  }
+
+  function clearInquiryState() {
+    setInquiryResult(null);
+    setInquiryError(null);
+    inquiryMutation.reset();
+  }
+
+  function resetPaymentState() {
+    clearPaymentErrorState();
     setActivePayment(null);
     paymentMutation.reset();
   }
@@ -249,10 +310,8 @@ export function BillerCatalogInquirySection({
   function resetFormState() {
     setCustomerInput({});
     setFieldErrors({});
-    setInquiryError(null);
-    setInquiryResult(null);
+    clearInquiryState();
     setDirectBillAmount('');
-    inquiryMutation.reset();
     resetPaymentState();
   }
 
@@ -270,8 +329,8 @@ export function BillerCatalogInquirySection({
 
   function handleFieldChange(fieldName: string, value: string) {
     setCustomerInput((prev) => ({ ...prev, [fieldName]: value }));
-    idempotencyKeyRef.current = null;
-    setPaymentError(null);
+    clearInquiryState();
+    clearPaymentErrorState();
     if (fieldErrors[fieldName]) {
       setFieldErrors((prev) => {
         const next = { ...prev };
@@ -293,12 +352,15 @@ export function BillerCatalogInquirySection({
   }
 
   function handlePayBill() {
-    if (!effectiveService) return;
+    if (!effectiveService || isBatchService) return;
     setPaymentError(null);
 
     const targetCustomerId = isAgent ? agentCustomerId.trim() : (account?.userId ?? '').trim();
     if (!targetCustomerId) {
-      setPaymentError('Customer ID is required to submit a payment.');
+      setPaymentError({
+        message: 'Customer ID is required to submit a payment.',
+        retryable: false,
+      });
       return;
     }
 
@@ -317,9 +379,10 @@ export function BillerCatalogInquirySection({
       billAmount < effectiveService.minAmount ||
       billAmount > effectiveService.maxAmount
     ) {
-      setPaymentError(
-        `Bill amount must be between ${formatEgp(effectiveService.minAmount)} and ${formatEgp(effectiveService.maxAmount)}.`,
-      );
+      setPaymentError({
+        message: `Bill amount must be between ${formatEgp(effectiveService.minAmount)} and ${formatEgp(effectiveService.maxAmount)}.`,
+        retryable: false,
+      });
       return;
     }
 
@@ -340,7 +403,7 @@ export function BillerCatalogInquirySection({
 
   function handleInquirySubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!effectiveService) return;
+    if (!effectiveService || isBatchService) return;
 
     setInquiryError(null);
     setInquiryResult(null);
@@ -430,6 +493,17 @@ export function BillerCatalogInquirySection({
             </div>
           </div>
 
+          {isBatchService && (
+            <div
+              role="status"
+              aria-label="Batch Service Notice"
+              className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+            >
+              <strong className="font-semibold">Batch-only service:</strong> {effectiveService.name}{' '}
+              uses Batch integration and does not support live Bill Inquiry or instant payments.
+            </div>
+          )}
+
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-slate-800">Customer Input</h3>
@@ -495,8 +569,7 @@ export function BillerCatalogInquirySection({
                   value={agentCustomerId}
                   onChange={(e) => {
                     setAgentCustomerId(e.target.value);
-                    idempotencyKeyRef.current = null;
-                    setPaymentError(null);
+                    clearPaymentErrorState();
                   }}
                   placeholder="Enter customer user ID"
                   className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-slate-500 focus:outline-none"
@@ -514,11 +587,12 @@ export function BillerCatalogInquirySection({
                 step="0.01"
                 min={effectiveService.minAmount}
                 max={effectiveService.maxAmount}
+                disabled={isBatchService}
                 value={directBillAmount}
                 onChange={(e) => {
                   setDirectBillAmount(e.target.value);
-                  idempotencyKeyRef.current = null;
-                  setPaymentError(null);
+                  clearInquiryState();
+                  clearPaymentErrorState();
                 }}
                 placeholder={
                   inquiryResult
@@ -533,13 +607,13 @@ export function BillerCatalogInquirySection({
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="submit"
-              disabled={inquiryMutation.isPending}
+              disabled={isBatchService || inquiryMutation.isPending}
               className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {inquiryMutation.isPending ? 'Running Bill Inquiry...' : 'Run Bill Inquiry'}
             </button>
 
-            {(inquiryResult !== null || directBillAmount.trim() !== '') && (
+            {!isBatchService && (inquiryResult !== null || directBillAmount.trim() !== '') && (
               <button
                 type="button"
                 onClick={handlePayBill}
@@ -548,7 +622,7 @@ export function BillerCatalogInquirySection({
               >
                 {paymentMutation.isPending
                   ? 'Submitting Payment...'
-                  : paymentError
+                  : paymentError?.retryable
                     ? 'Retry Payment'
                     : 'Pay Bill'}
               </button>
@@ -560,7 +634,7 @@ export function BillerCatalogInquirySection({
               role="alert"
               className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-800"
             >
-              {paymentError}
+              {paymentError.message}
             </div>
           )}
 
@@ -602,6 +676,47 @@ export function BillerCatalogInquirySection({
                   <dt className="text-xs font-medium text-emerald-700">External Reference</dt>
                   <dd className="mt-0.5 font-mono text-sm font-medium text-emerald-950">
                     {inquiryResult.externalReference ?? 'N/A'}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          )}
+
+          {canFetchFeeQuote && feeQuoteQuery.isLoading && (
+            <p className="text-sm text-slate-500">Fetching Service Fee quote...</p>
+          )}
+
+          {canFetchFeeQuote && feeQuoteQuery.data && (
+            <div
+              aria-label="Service Fee Quote Preview"
+              className="rounded-lg border border-sky-200 bg-sky-50 p-4"
+            >
+              <h3 className="text-sm font-semibold text-sky-900">Service Fee Quote Preview</h3>
+              <dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <dt className="text-xs font-medium text-sky-700">Bill Amount</dt>
+                  <dd className="mt-0.5 text-base font-semibold text-sky-950">
+                    {formatEgp(feeQuoteQuery.data.billAmount)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-sky-700">Service Fee</dt>
+                  <dd className="mt-0.5 text-base font-semibold text-sky-950">
+                    {formatEgp(feeQuoteQuery.data.serviceFee)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-sky-700">Total Amount</dt>
+                  <dd className="mt-0.5 text-base font-semibold text-sky-950">
+                    {formatEgp(feeQuoteQuery.data.totalAmount)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-sky-700">Promotion</dt>
+                  <dd className="mt-0.5 text-sm font-medium text-sky-950">
+                    {feeQuoteQuery.data.promotionApplied
+                      ? (feeQuoteQuery.data.promotionName ?? 'Active promotion applied')
+                      : 'No active promotion'}
                   </dd>
                 </div>
               </dl>
