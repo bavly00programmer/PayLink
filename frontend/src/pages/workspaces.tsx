@@ -3,6 +3,7 @@ import type { AccountSummary } from '../api/auth';
 import { AdminBillerCatalogSection } from '../components/AdminBillerCatalogSection';
 import { AdminCustomerAndAgentSection } from '../components/AdminCustomerAndAgentSection';
 import { AdminPromotionsAndFeeQuoteSection } from '../components/AdminPromotionsAndFeeQuoteSection';
+import { AdminSettlementReconciliationSection } from '../components/AdminSettlementReconciliationSection';
 import { AgentCustomerLookupSection } from '../components/AgentCustomerLookupSection';
 import { AgentPaymentHistorySection } from '../components/AgentPaymentHistorySection';
 import { BillerCatalogInquirySection } from '../components/BillerCatalogInquirySection';
@@ -68,6 +69,7 @@ export function AdminWorkspacePage() {
       <AdminBillerCatalogSection />
       <AdminPromotionsAndFeeQuoteSection />
       <AdminCustomerAndAgentSection />
+      <AdminSettlementReconciliationSection />
     </div>
   );
 }
