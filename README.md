@@ -37,4 +37,5 @@ dotnet test -c Release
 | `src/PayLink.Api` | ASP.NET Core Web API |
 | `tests/PayLink.Tests` | xUnit tests |
 | `docs/` | Requirements, design diagrams, prompt log |
-| `.github/workflows/ci.yml` | CI: restore, format check, build, test, Docker image |
+| `.github/workflows/ci.yml` | CI/CD: restore, format check, build, test, >=70% domain coverage, local CD |
+| `docs/devops/rollback.md` | Rollback procedure and `/health` verification |

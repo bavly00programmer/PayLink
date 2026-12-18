@@ -11,3 +11,7 @@ also follows these rules by agreement:
 - Every PR is reviewed by a teammate and CI must be green before merge.
 
 The merged pull requests in the repository history show this workflow in use.
+
+## Rollback
+
+See [rollback.md](rollback.md) for the local Docker Compose rollback and `/health` verification procedure.
