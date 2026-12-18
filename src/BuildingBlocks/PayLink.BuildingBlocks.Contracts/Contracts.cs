@@ -4,6 +4,8 @@ public interface IIntegrationEvent { DateTimeOffset OccurredAt { get; } }
 public interface IIntegrationEventPublisher { ValueTask PublishAsync<T>(T message, CancellationToken cancellationToken = default) where T : IIntegrationEvent; }
 public interface IIntegrationEventHandler<in T> where T : IIntegrationEvent { ValueTask HandleAsync(T message, CancellationToken cancellationToken = default); }
 
+public sealed record SettlementFileSubmittedIntegrationEvent(Guid JobId, DateTimeOffset OccurredAt) : IIntegrationEvent;
+
 public sealed record PaymentCompletedIntegrationEvent(
     string PaymentReference,
     string CustomerId,
