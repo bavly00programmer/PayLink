@@ -16,6 +16,7 @@ using PayLink.Modules.BillerCatalog.Domain.Billers;
 using PayLink.Modules.BillerCatalog.Infrastructure.Persistence;
 using PayLink.Modules.BillerIntegration.Application.Billers;
 using PayLink.Modules.BillerIntegration.Infrastructure.Persistence;
+using PayLink.Modules.FeesAndCommissions.Infrastructure.Persistence;
 using PayLink.Modules.PaymentProcessing.Application.Payments;
 using PayLink.Modules.PaymentProcessing.Infrastructure;
 using PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
@@ -27,6 +28,7 @@ public sealed class HardCase8ApiFactory : WebApplicationFactory<Program>
     private readonly SqliteConnection _paymentsConnection = new("DataSource=:memory:");
     private readonly SqliteConnection _catalogConnection = new("DataSource=:memory:");
     private readonly SqliteConnection _billerIntegrationConnection = new("DataSource=:memory:");
+    private readonly SqliteConnection _feesConnection = new("DataSource=:memory:");
 
     public GasCoAdapter Adapter { get; } = new();
 
@@ -35,6 +37,7 @@ public sealed class HardCase8ApiFactory : WebApplicationFactory<Program>
         _paymentsConnection.Open();
         _catalogConnection.Open();
         _billerIntegrationConnection.Open();
+        _feesConnection.Open();
 
         builder.UseSetting("BillerIntegration:UseLiveAdapters", "true");
 
@@ -46,6 +49,7 @@ public sealed class HardCase8ApiFactory : WebApplicationFactory<Program>
             ReplaceDbContext<PaymentProcessingDbContext>(services, _paymentsConnection);
             ReplaceDbContext<BillerCatalogDbContext>(services, _catalogConnection);
             ReplaceDbContext<BillerIntegrationDbContext>(services, _billerIntegrationConnection);
+            ReplaceDbContext<FeesAndCommissionsDbContext>(services, _feesConnection);
 
             // Register a brand-new biller adapter purely via DI without modifying any existing module.
             services.AddSingleton<IBillerAdapter>(Adapter);
@@ -63,6 +67,7 @@ public sealed class HardCase8ApiFactory : WebApplicationFactory<Program>
         await scope.ServiceProvider.GetRequiredService<PaymentProcessingDbContext>().Database.EnsureCreatedAsync();
         await scope.ServiceProvider.GetRequiredService<BillerCatalogDbContext>().Database.EnsureCreatedAsync();
         await scope.ServiceProvider.GetRequiredService<BillerIntegrationDbContext>().Database.EnsureCreatedAsync();
+        await scope.ServiceProvider.GetRequiredService<FeesAndCommissionsDbContext>().Database.EnsureCreatedAsync();
     }
 
     protected override void Dispose(bool disposing)
@@ -73,6 +78,7 @@ public sealed class HardCase8ApiFactory : WebApplicationFactory<Program>
             _paymentsConnection.Dispose();
             _catalogConnection.Dispose();
             _billerIntegrationConnection.Dispose();
+            _feesConnection.Dispose();
         }
     }
 

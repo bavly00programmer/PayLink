@@ -18,11 +18,26 @@ public sealed partial class EfPaymentRepository : IPaymentReader, IReconciliatio
 
     public async Task<IReadOnlyList<ReconciliationPaymentSnapshot>> GetForReconciliationAsync(
         DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken cancellationToken = default)
-        => await _db.Payments.AsNoTracking()
+    {
+        if (_db.Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
+        {
+            var all = await _db.Payments.AsNoTracking()
+                .Select(p => new ReconciliationPaymentSnapshot(
+                    p.Reference, p.BillerServiceId, p.BillAmount, p.FeeAmount, p.BillAmount + p.FeeAmount,
+                    p.Status.ToString(), p.FailureReason, p.CreatedAt))
+                .ToListAsync(cancellationToken);
+            return all
+                .Where(p => p.CreatedAt >= fromUtc && p.CreatedAt < toUtc)
+                .OrderBy(p => p.CreatedAt)
+                .ToList();
+        }
+
+        return await _db.Payments.AsNoTracking()
             .Where(p => p.CreatedAt >= fromUtc && p.CreatedAt < toUtc)
             .OrderBy(p => p.CreatedAt)
             .Select(p => new ReconciliationPaymentSnapshot(
                 p.Reference, p.BillerServiceId, p.BillAmount, p.FeeAmount, p.BillAmount + p.FeeAmount,
                 p.Status.ToString(), p.FailureReason, p.CreatedAt))
             .ToListAsync(cancellationToken);
+    }
 }

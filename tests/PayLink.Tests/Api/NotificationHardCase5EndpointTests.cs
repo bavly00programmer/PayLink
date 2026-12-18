@@ -29,6 +29,7 @@ public sealed class SmsOutageNotificationApiFactory : WebApplicationFactory<Prog
     private string CatalogDbPath => Path.Combine(_directory, "catalog.db");
     private string NotificationsDbPath => Path.Combine(_directory, "notifications.db");
     private string BillerIntegrationDbPath => Path.Combine(_directory, "billerintegration.db");
+    private string FeesDbPath => Path.Combine(_directory, "fees.db");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -47,6 +48,7 @@ public sealed class SmsOutageNotificationApiFactory : WebApplicationFactory<Prog
             ReplaceDbContext<BillerCatalogDbContext>(services, CatalogDbPath);
             ReplaceDbContext<NotificationsDbContext>(services, NotificationsDbPath);
             ReplaceDbContext<BillerIntegrationDbContext>(services, BillerIntegrationDbPath);
+            ReplaceDbContext<PayLink.Modules.FeesAndCommissions.Infrastructure.Persistence.FeesAndCommissionsDbContext>(services, FeesDbPath);
 
             services.RemoveAll<IWalletGateway>();
             services.RemoveAll<ICustomerRiskProfileProvider>();
@@ -64,6 +66,7 @@ public sealed class SmsOutageNotificationApiFactory : WebApplicationFactory<Prog
         await notificationsDb.Database.EnsureCreatedAsync();
         await notificationsDb.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;");
         await scope.ServiceProvider.GetRequiredService<BillerIntegrationDbContext>().Database.EnsureCreatedAsync();
+        await scope.ServiceProvider.GetRequiredService<PayLink.Modules.FeesAndCommissions.Infrastructure.Persistence.FeesAndCommissionsDbContext>().Database.EnsureCreatedAsync();
 
         var catalogDb = scope.ServiceProvider.GetRequiredService<BillerCatalogDbContext>();
         await catalogDb.Database.EnsureCreatedAsync();

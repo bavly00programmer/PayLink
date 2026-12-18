@@ -18,6 +18,7 @@ using PayLink.Modules.BillerIntegration.Application.Billers;
 using PayLink.Modules.BillerIntegration.Domain.Callbacks;
 using PayLink.Modules.BillerIntegration.Infrastructure.Adapters.TopUpNet;
 using PayLink.Modules.BillerIntegration.Infrastructure.Persistence;
+using PayLink.Modules.FeesAndCommissions.Infrastructure.Persistence;
 using PayLink.Modules.PaymentProcessing.Application.Payments;
 using PayLink.Modules.PaymentProcessing.Infrastructure;
 using PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
@@ -31,6 +32,7 @@ public sealed class LiveTopUpNetApiFactory : WebApplicationFactory<Program>
     private readonly SqliteConnection _paymentsConnection = new("DataSource=:memory:");
     private readonly SqliteConnection _catalogConnection = new("DataSource=:memory:");
     private readonly SqliteConnection _billerIntegrationConnection = new("DataSource=:memory:");
+    private readonly SqliteConnection _feesConnection = new("DataSource=:memory:");
 
     public SpyWalletGateway WalletGateway { get; } = new();
     public bool ThrowOnNextResolution { get; set; }
@@ -46,6 +48,7 @@ public sealed class LiveTopUpNetApiFactory : WebApplicationFactory<Program>
         _paymentsConnection.Open();
         _catalogConnection.Open();
         _billerIntegrationConnection.Open();
+        _feesConnection.Open();
 
         builder.UseSetting("BillerIntegration:UseLiveAdapters", "true");
         builder.UseSetting("BillerIntegration:TopUpNet:BaseUrl", "http://mock-topupnet:8080");
@@ -57,6 +60,7 @@ public sealed class LiveTopUpNetApiFactory : WebApplicationFactory<Program>
             ReplaceDbContext<PaymentProcessingDbContext>(services, _paymentsConnection);
             ReplaceDbContext<BillerCatalogDbContext>(services, _catalogConnection);
             ReplaceDbContext<BillerIntegrationDbContext>(services, _billerIntegrationConnection);
+            ReplaceDbContext<FeesAndCommissionsDbContext>(services, _feesConnection);
 
             services.RemoveAll<IWalletGateway>();
             services.RemoveAll<ICustomerRiskProfileProvider>();
@@ -78,6 +82,7 @@ public sealed class LiveTopUpNetApiFactory : WebApplicationFactory<Program>
         using var scope = Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<PaymentProcessingDbContext>().Database.EnsureCreatedAsync();
         await scope.ServiceProvider.GetRequiredService<BillerIntegrationDbContext>().Database.EnsureCreatedAsync();
+        await scope.ServiceProvider.GetRequiredService<FeesAndCommissionsDbContext>().Database.EnsureCreatedAsync();
 
         var catalogDb = scope.ServiceProvider.GetRequiredService<BillerCatalogDbContext>();
         await catalogDb.Database.EnsureCreatedAsync();
@@ -96,6 +101,7 @@ public sealed class LiveTopUpNetApiFactory : WebApplicationFactory<Program>
             _paymentsConnection.Dispose();
             _catalogConnection.Dispose();
             _billerIntegrationConnection.Dispose();
+            _feesConnection.Dispose();
         }
     }
 

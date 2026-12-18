@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Identity;
 using PayLink.Modules.Accounts.Application.Accounts;
 using PayLink.Modules.Accounts.Application.Wallet;
 using PayLink.Modules.Accounts.Domain.Enums;
+using PayLink.Modules.Audit.Application.Auditing;
 
 namespace PayLink.Api.Endpoints;
 
@@ -46,10 +47,20 @@ public static class AccountEndpoints
 
         endpoints.MapPost("/admin/accounts/agents", async (
             CreateAgentRequest request,
+            ClaimsPrincipal user,
             IAccountManagementService accounts,
+            IAuditLogger audit,
+            TimeProvider clock,
             CancellationToken cancellationToken) =>
         {
             var created = await accounts.CreateAgentAsync(request, cancellationToken);
+            await audit.LogAsync(new AuditEntry(
+                GetUserId(user) ?? "admin",
+                "AgentCreated",
+                "Agent",
+                created.UserId,
+                clock.GetUtcNow(),
+                $"Email={created.Email};TerminalCode={request.TerminalCode}"), cancellationToken);
             return Results.Created("/accounts/me", created);
         })
         .WithName("CreateAgent")
@@ -58,10 +69,20 @@ public static class AccountEndpoints
         endpoints.MapPatch("/admin/accounts/customers/{customerId}/verification", async (
             string customerId,
             UpgradeVerificationRequest request,
+            ClaimsPrincipal user,
             IAccountManagementService accounts,
+            IAuditLogger audit,
+            TimeProvider clock,
             CancellationToken cancellationToken) =>
         {
             await accounts.UpgradeCustomerVerificationAsync(customerId, request.VerificationLevel, cancellationToken);
+            await audit.LogAsync(new AuditEntry(
+                GetUserId(user) ?? "admin",
+                "CustomerVerificationUpdated",
+                "Customer",
+                customerId,
+                clock.GetUtcNow(),
+                $"VerificationLevel={request.VerificationLevel}"), cancellationToken);
             return Results.NoContent();
         })
         .WithName("UpgradeCustomerVerification")

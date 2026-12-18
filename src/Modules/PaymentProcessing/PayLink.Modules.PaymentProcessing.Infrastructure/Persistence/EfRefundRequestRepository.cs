@@ -26,6 +26,9 @@ public sealed class EfRefundRequestRepository(PaymentProcessingDbContext db) : I
         => _ = await db.SaveChangesAsync(cancellationToken);
 
     public async Task<IReadOnlyList<RefundRequest>> GetPendingAsync(CancellationToken cancellationToken = default)
-        => await db.RefundRequests.AsNoTracking().Where(x => x.Status == RefundRequestStatus.PendingApproval)
-            .OrderBy(x => x.RequestedAtUtc).ToArrayAsync(cancellationToken);
+        => (await db.RefundRequests.AsNoTracking()
+                .Where(x => x.Status == RefundRequestStatus.PendingApproval)
+                .ToArrayAsync(cancellationToken))
+            .OrderBy(x => x.RequestedAtUtc)
+            .ToArray();
 }

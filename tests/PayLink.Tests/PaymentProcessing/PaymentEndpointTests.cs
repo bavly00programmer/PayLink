@@ -13,6 +13,7 @@ using PayLink.Api.Endpoints;
 using PayLink.BuildingBlocks.Contracts;
 using PayLink.Modules.PaymentProcessing.Application.Payments;
 using PayLink.Modules.PaymentProcessing.Infrastructure.Persistence;
+using PayLink.Modules.BillerCatalog.Infrastructure.Persistence;
 using PayLink.Modules.FeesAndCommissions.Infrastructure.Persistence;
 using PayLink.Modules.FeesAndCommissions.Application.Contracts;
 
@@ -22,11 +23,13 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
 {
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
     private readonly SqliteConnection _feesConnection = new("DataSource=:memory:");
+    private readonly SqliteConnection _catalogConnection = new("DataSource=:memory:");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         _connection.Open();
         _feesConnection.Open();
+        _catalogConnection.Open();
 
         builder.ConfigureServices(services =>
         {
@@ -44,6 +47,11 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
             foreach (var descriptor in feeOptions) services.Remove(descriptor);
             services.AddDbContext<FeesAndCommissionsDbContext>(options => options.UseSqlite(_feesConnection));
 
+            var catalogOptions = services.Where(d => d.ServiceType == typeof(DbContextOptions<BillerCatalogDbContext>)
+                || d.ServiceType == typeof(IDbContextOptionsConfiguration<BillerCatalogDbContext>)).ToList();
+            foreach (var descriptor in catalogOptions) services.Remove(descriptor);
+            services.AddDbContext<BillerCatalogDbContext>(options => options.UseSqlite(_catalogConnection));
+
             // These endpoint tests target Payment Processing behavior. Wallet and customer risk
             // are supplied by deterministic test adapters; Accounts has separate integration tests.
             services.RemoveAll<IWalletGateway>();
@@ -58,6 +66,9 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
         using var scope = Services.CreateScope();
         scope.ServiceProvider.GetRequiredService<PaymentProcessingDbContext>().Database.EnsureCreated();
         scope.ServiceProvider.GetRequiredService<FeesAndCommissionsDbContext>().Database.EnsureCreated();
+        var catalogDb = scope.ServiceProvider.GetRequiredService<BillerCatalogDbContext>();
+        catalogDb.Database.EnsureCreated();
+        BillerCatalogSeeder.SeedAsync(catalogDb).GetAwaiter().GetResult();
     }
 
     protected override void Dispose(bool disposing)
@@ -67,6 +78,7 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
         {
             _connection.Dispose();
             _feesConnection.Dispose();
+            _catalogConnection.Dispose();
         }
     }
 }
@@ -180,82 +192,64 @@ public sealed class PaymentEndpointTests : IClassFixture<PaymentApiFactory>
         Assert.Equal("MTR-777", forwarded.CustomerInput["meterNumber"]);
     }
 
-    [Fact]
-    public async Task UseLiveAdapters_False_Uses_StandardFee_Without_Calling_FeeCalculator()
+    [Theory]
+    [InlineData("false")]
+    [InlineData("true")]
+    public async Task Post_payments_resolves_fees_and_active_promotions_through_FeesAndCommissions_regardless_of_UseLiveAdapters(
+        string useLiveAdapters)
     {
-        var spyCalculator = new SpyFeeCalculator(9.99m);
         using var factory = _factory.WithWebHostBuilder(builder =>
         {
             builder.ConfigureAppConfiguration((_, config) =>
                 config.AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["BillerIntegration:UseLiveAdapters"] = "false"
+                    ["BillerIntegration:UseLiveAdapters"] = useLiveAdapters
                 }));
             builder.ConfigureServices(services =>
             {
-                services.RemoveAll<IFeeCalculator>();
-                services.AddSingleton<IFeeCalculator>(spyCalculator);
+                services.RemoveAll<IBillerGateway>();
+                services.AddScoped<IBillerGateway>(_ => new SimulatedBillerGateway());
             });
         });
+        using var scope = factory.Services.CreateScope();
+        var fees = scope.ServiceProvider.GetRequiredService<IFeesAndCommissionsService>();
+        var now = DateTimeOffset.UtcNow;
+
         using var client = factory.CreateClient();
 
-        var request = new HttpRequestMessage(HttpMethod.Post, "/payments")
+        // Service 4 is NETCO_BILL (Internet): > 200m has 4.00m fee when no promotion is active.
+        var regularRequest = new HttpRequestMessage(HttpMethod.Post, "/payments")
         {
-            Content = JsonContent.Create(new InitiatePaymentRequest(NewId(), 1, 100m))
+            Content = JsonContent.Create(new InitiatePaymentRequest(NewId(), 4, 250.00m))
         };
-        request.Headers.Add("Idempotency-Key", NewId());
+        regularRequest.Headers.Add("Idempotency-Key", NewId());
+        using var regularResponse = await client.SendAsync(regularRequest);
+        Assert.Equal(HttpStatusCode.OK, regularResponse.StatusCode);
+        var regularBody = await regularResponse.Content.ReadFromJsonAsync<PaymentResponse>();
+        Assert.NotNull(regularBody);
+        Assert.Equal(4.00m, regularBody.FeeAmount);
+        Assert.Equal(254.00m, regularBody.TotalAmount);
 
-        using var response = await client.SendAsync(request);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = await response.Content.ReadFromJsonAsync<PaymentResponse>();
-        Assert.NotNull(body);
-        Assert.Equal(2.50m, body.FeeAmount);
-        Assert.Equal(102.50m, body.TotalAmount);
-        Assert.Equal(0, spyCalculator.Calls);
-    }
-
-    [Fact]
-    public async Task UseLiveAdapters_True_Uses_IFeeCalculator_For_ServiceFee()
-    {
-        var spyCalculator = new SpyFeeCalculator(4.00m);
-        using var factory = _factory.WithWebHostBuilder(builder =>
+        // Create an active promotion on service 4 in FeesAndCommissions; fee must be waived to 0.00m.
+        var promo = await fees.CreatePromotionAsync(new PromotionRequest(
+            4, $"Promo-{useLiveAdapters}", now.AddHours(-1), now.AddHours(1)));
+        try
         {
-            builder.ConfigureAppConfiguration((_, config) =>
-                config.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["BillerIntegration:UseLiveAdapters"] = "true"
-                }));
-            builder.ConfigureServices(services =>
+            var promoRequest = new HttpRequestMessage(HttpMethod.Post, "/payments")
             {
-                services.RemoveAll<IFeeCalculator>();
-                services.AddSingleton<IFeeCalculator>(spyCalculator);
-            });
-        });
-        using var client = factory.CreateClient();
-
-        var request = new HttpRequestMessage(HttpMethod.Post, "/payments")
+                Content = JsonContent.Create(new InitiatePaymentRequest(NewId(), 4, 250.00m))
+            };
+            promoRequest.Headers.Add("Idempotency-Key", NewId());
+            using var promoResponse = await client.SendAsync(promoRequest);
+            Assert.Equal(HttpStatusCode.OK, promoResponse.StatusCode);
+            var promoBody = await promoResponse.Content.ReadFromJsonAsync<PaymentResponse>();
+            Assert.NotNull(promoBody);
+            Assert.Equal(0.00m, promoBody.FeeAmount);
+            Assert.Equal(250.00m, promoBody.TotalAmount);
+        }
+        finally
         {
-            Content = JsonContent.Create(new InitiatePaymentRequest(NewId(), 2, 100m))
-        };
-        request.Headers.Add("Idempotency-Key", NewId());
-
-        using var response = await client.SendAsync(request);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = await response.Content.ReadFromJsonAsync<PaymentResponse>();
-        Assert.NotNull(body);
-        Assert.Equal(4.00m, body.FeeAmount);
-        Assert.Equal(104.00m, body.TotalAmount);
-        Assert.Equal(1, spyCalculator.Calls);
-    }
-
-    private sealed class SpyFeeCalculator(decimal fee) : IFeeCalculator
-    {
-        public int Calls { get; private set; }
-
-        public ValueTask<decimal> CalculateFeeAsync(int billerServiceId, decimal billAmount, CancellationToken cancellationToken = default)
-        {
-            Calls++;
-            return ValueTask.FromResult(fee);
+            await fees.DisablePromotionAsync(promo.Id);
         }
     }
 
