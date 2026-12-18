@@ -57,11 +57,12 @@ public sealed class FeesAndCommissionsIntegrationTests
         var biller = new FakeBillerGateway(BillerOutcome.Success);
         var paymentService = new PaymentService(repository, new FakeFraudScreening(), wallet, biller, feesAndCommissions: fixture.Service);
 
-        var payment = await paymentService.InitiateAsync(new InitiatePaymentCommand(
-            "customer-1", "idempotency-1", 10, 200m, 0m, FeeServiceCategory.MobileTopUp, "agent-9"));
-        var retried = await paymentService.InitiateAsync(new InitiatePaymentCommand(
-            "customer-1", "idempotency-1", 10, 200m, 0m, FeeServiceCategory.MobileTopUp, "agent-9"));
+        var quote = await fixture.Service.CalculateFeeAsync(new FeeCalculationRequest(10, FeeServiceCategory.MobileTopUp, 200m));
 
+        var payment = await paymentService.InitiateAsync(new InitiatePaymentCommand(
+            "customer-1", "idempotency-1", 10, 200m, quote.ServiceFee, AgentId: "agent-9", PromotionApplied: quote.PromotionApplied));
+        var retried = await paymentService.InitiateAsync(new InitiatePaymentCommand(
+            "customer-1", "idempotency-1", 10, 200m, quote.ServiceFee, AgentId: "agent-9", PromotionApplied: quote.PromotionApplied));
         Assert.Equal(PaymentStatus.Completed, payment.Status);
         Assert.Equal(3.00m, payment.FeeAmount);
         Assert.Equal(203.00m, wallet.Holds.Single().Amount);

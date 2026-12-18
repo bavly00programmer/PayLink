@@ -19,6 +19,11 @@ builder.Services.AddPayLinkModules(builder.Configuration);
 builder.Services.AddHealthChecks().AddDbContextCheck<AccountsDbContext>("sqlserver");
 
 var app = builder.Build();
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    await app.Services.MigratePayLinkDatabasesAsync();
+}
+
 app.UseExceptionHandler();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -26,8 +31,10 @@ if (app.Environment.IsDevelopment()) app.MapOpenApi();
 app.MapPayLinkHealth();
 app.MapPayLinkAccounts();
 app.MapPayLinkBillerCatalog();
+app.MapPayLinkBillInquiries();
 app.MapPayLinkPayments();
 app.MapPayLinkFees();
+app.MapPayLinkCallbacks();
 app.Run();
 
 public partial class Program { }

@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\PayLink.Api\PayLink.Api.csproj" />
+    <ProjectReference Include="..\..\src\PayLink.MockBillerHost\PayLink.MockBillerHost.csproj" Aliases="MockHost" />
   </ItemGroup>
 
    <ItemGroup>

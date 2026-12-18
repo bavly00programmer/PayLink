@@ -1,7 +1,7 @@
 using System.Security.Claims;
+using PayLink.BuildingBlocks.Contracts;
 using PayLink.Modules.PaymentProcessing.Application.Payments;
 using PayLink.Modules.PaymentProcessing.Domain.Payments;
-using PayLink.Modules.FeesAndCommissions.Application.Contracts;
 
 namespace PayLink.Api.Endpoints;
 
@@ -9,7 +9,7 @@ public sealed record InitiatePaymentRequest(
     string CustomerId,
     int BillerServiceId,
     decimal BillAmount,
-    FeeServiceCategory Category = FeeServiceCategory.Electricity);
+    IReadOnlyDictionary<string, string>? CustomerInput = null);
 
 public sealed record PaymentHistoryItem(string Status, DateTimeOffset OccurredAt);
 
@@ -36,12 +36,16 @@ public sealed record PaymentResponse(
 
 public static class PaymentEndpoints
 {
+    private const decimal StandardFee = 2.50m;
+
     public static IEndpointRouteBuilder MapPayLinkPayments(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPost("/payments", async (
             InitiatePaymentRequest request,
             HttpContext httpContext,
             PaymentService payments,
+            IConfiguration configuration,
+            IFeeCalculator feeCalculator,
             CancellationToken cancellationToken) =>
         {
             var idempotencyKey = httpContext.Request.Headers["Idempotency-Key"].ToString();
@@ -50,16 +54,23 @@ public static class PaymentEndpoints
             if (string.IsNullOrWhiteSpace(request.CustomerId) || request.BillAmount <= 0)
                 return Results.Problem("CustomerId and a positive BillAmount are required.", statusCode: StatusCodes.Status400BadRequest);
 
+            var useLiveAdapters = configuration.GetValue<bool>("BillerIntegration:UseLiveAdapters");
+            var feeAmount = useLiveAdapters
+                ? await feeCalculator.CalculateFeeAsync(request.BillerServiceId, request.BillAmount, cancellationToken)
+                : StandardFee;
+
+            var agentId = httpContext.User.IsInRole("Agent")
+                ? httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? httpContext.User.FindFirstValue("sub")
+                : null;
             var command = new InitiatePaymentCommand(
                 request.CustomerId,
                 idempotencyKey,
                 request.BillerServiceId,
                 request.BillAmount,
-                FeeAmount: 0m,
-                request.Category,
-                AgentId: httpContext.User.IsInRole("Agent")
-                    ? httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? httpContext.User.FindFirstValue("sub")
-                    : null);
+                feeAmount,
+                request.CustomerInput,
+                agentId,
+                PromotionApplied: feeAmount == 0m);
             var payment = await payments.InitiateAsync(command, cancellationToken);
 
             return Results.Ok(PaymentResponse.From(payment));

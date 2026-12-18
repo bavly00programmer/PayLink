@@ -1,5 +1,3 @@
-using PayLink.Modules.FeesAndCommissions.Application.Contracts;
-
 namespace PayLink.Modules.PaymentProcessing.Application.Payments;
 
 public sealed record InitiatePaymentCommand(
@@ -8,5 +6,6 @@ public sealed record InitiatePaymentCommand(
     int BillerServiceId,
     decimal BillAmount,
     decimal FeeAmount,
-    FeeServiceCategory Category = FeeServiceCategory.Electricity,
-    string? AgentId = null);
+    IReadOnlyDictionary<string, string>? CustomerInput = null,
+    string? AgentId = null,
+    bool PromotionApplied = false);

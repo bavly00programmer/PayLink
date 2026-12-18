@@ -17,18 +17,26 @@ public interface IWalletGateway
     Task CreditAgentCommissionAsync(string agentId, string paymentReference, decimal amount, CancellationToken cancellationToken = default);
 }
 
-
-
 public enum BillerOutcome
 {
     Success,
+    Accepted,
     Refused,
     Timeout
 }
 
-public sealed record BillerPaymentRequest(string PaymentReference, int BillerServiceId, decimal Amount);
+public sealed record BillerPaymentRequest(
+    string PaymentReference,
+    int BillerServiceId,
+    decimal Amount,
+    IReadOnlyDictionary<string, string>? CustomerInput = null);
+
+public sealed record BillerPaymentResult(BillerOutcome Outcome, string? FailureReason = null);
 
 public interface IBillerGateway
 {
     Task<BillerOutcome> PayAsync(BillerPaymentRequest request, CancellationToken cancellationToken = default);
+
+    async Task<BillerPaymentResult> PayWithResultAsync(BillerPaymentRequest request, CancellationToken cancellationToken = default)
+        => new(await PayAsync(request, cancellationToken));
 }
