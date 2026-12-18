@@ -97,6 +97,28 @@ public static class PaymentEndpoints
         .WithName("InitiatePayment")
         .RequireAuthorization(policy => policy.RequireRole("Customer", "Agent"));
 
+        endpoints.MapGet("/payments", async (
+            ClaimsPrincipal user,
+            IPaymentReader reader,
+            CancellationToken cancellationToken) =>
+        {
+            var userId = GetUserId(user);
+            if (string.IsNullOrWhiteSpace(userId))
+                return Results.Unauthorized();
+
+            IReadOnlyList<Payment> payments;
+            if (user.IsInRole("Customer"))
+                payments = await reader.GetByCustomerIdAsync(userId, cancellationToken);
+            else if (user.IsInRole("Agent"))
+                payments = await reader.GetByAgentIdAsync(userId, cancellationToken);
+            else
+                return Results.Forbid();
+
+            return Results.Ok(payments.Select(PaymentResponse.From).ToList());
+        })
+        .WithName("GetPayments")
+        .RequireAuthorization(policy => policy.RequireRole("Customer", "Agent"));
+
         endpoints.MapGet("/payments/{reference}", async (
             string reference,
             ClaimsPrincipal user,

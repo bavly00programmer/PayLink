@@ -197,6 +197,12 @@ describe('Auth & sessionStorage lifecycle', () => {
           headers: { 'Content-Type': 'application/json' },
         });
       }
+      if (!expireSession && url === '/api/payments') {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
       return new Response(null, { status: 401 });
     });
 

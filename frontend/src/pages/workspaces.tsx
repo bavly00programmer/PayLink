@@ -1,7 +1,8 @@
 import { BillerCatalogInquirySection } from '../components/BillerCatalogInquirySection';
+import { CustomerPaymentHistorySection } from '../components/CustomerPaymentHistorySection';
 import { CustomerWalletSection } from '../components/CustomerWalletSection';
 
-/** Customer Role Workspace landing view with wallet overview, ledger, top-up, and biller inquiry. */
+/** Customer Role Workspace landing view with wallet overview, ledger, top-up, biller inquiry, and payment history. */
 export function CustomerWorkspacePage() {
   return (
     <div className="space-y-6">
@@ -14,6 +15,7 @@ export function CustomerWorkspacePage() {
 
       <CustomerWalletSection />
       <BillerCatalogInquirySection />
+      <CustomerPaymentHistorySection />
     </div>
   );
 }

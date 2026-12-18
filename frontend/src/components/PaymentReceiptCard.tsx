@@ -12,13 +12,16 @@ interface PaymentReceiptCardProps {
   payment: PaymentResponse;
   isPolling: boolean;
   onStartNewPayment: () => void;
+  actionLabel?: string;
 }
 
-function formatEgp(amount: number): string {
+/** Formats a numeric amount in Egyptian Pounds. */
+export function formatEgp(amount: number): string {
   return `EGP ${amount.toFixed(2)}`;
 }
 
-function getStatusBadgeClasses(status: PaymentStatus): string {
+/** Returns Tailwind classes for a payment status badge. */
+export function getStatusBadgeClasses(status: PaymentStatus): string {
   switch (status) {
     case 'Completed':
       return 'border-emerald-200 bg-emerald-50 text-emerald-800';
@@ -76,6 +79,7 @@ export function PaymentReceiptCard({
   payment,
   isPolling,
   onStartNewPayment,
+  actionLabel = 'Start New Payment',
 }: PaymentReceiptCardProps) {
   const outcomeHint = getOutcomeHint(payment.status);
   const notificationsQuery = useQuery({
@@ -215,7 +219,7 @@ export function PaymentReceiptCard({
           onClick={onStartNewPayment}
           className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
         >
-          Start New Payment
+          {actionLabel}
         </button>
       </div>
     </section>

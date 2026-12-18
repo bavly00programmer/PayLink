@@ -36,6 +36,26 @@ export interface PaymentResponse {
   history: PaymentHistoryItem[];
 }
 
+export interface RefundRequestBody {
+  amount: number;
+  disputeReason: string;
+}
+
+export type RefundRequestStatus = 'PendingApproval' | 'Approved' | (string & {});
+
+export interface RefundRequestDto {
+  id: string;
+  paymentReference: string;
+  customerId: string;
+  amount: number;
+  disputeReason: string;
+  status: RefundRequestStatus;
+  requestedAtUtc: string;
+  approvedBy: string | null;
+  approvalRationale: string | null;
+  approvedAtUtc: string | null;
+}
+
 export type NotificationChannel = 'SMS' | 'Email' | 'Push' | (string & {});
 
 export type NotificationStatus =
@@ -54,8 +74,9 @@ export interface PaymentNotificationStatus {
   nextRetryAt: string | null;
 }
 
-/** TanStack Query keys for payment status and receipt queries. */
+/** TanStack Query keys for payment history, status, and receipt queries. */
 export const paymentKeys = {
+  list: ['payments', 'list'] as const,
   byReference: (reference: string) => ['payments', reference] as const,
   notifications: (reference: string) => ['payments', reference, 'notifications'] as const,
 };
@@ -84,12 +105,31 @@ export function initiatePayment(
   });
 }
 
+/** Fetches the authenticated caller's payment history, ordered most-recent first. */
+export function fetchPayments(signal?: AbortSignal): Promise<PaymentResponse[]> {
+  return apiFetch<PaymentResponse[]>('/payments', { signal });
+}
+
 /** Fetches a payment and its status transition history by reference. */
 export function fetchPaymentByReference(
   reference: string,
   signal?: AbortSignal,
 ): Promise<PaymentResponse> {
   return apiFetch<PaymentResponse>(`/payments/${encodeURIComponent(reference)}`, { signal });
+}
+
+/** Submits a customer refund request for a completed payment. */
+export function submitRefundRequest(
+  reference: string,
+  body: RefundRequestBody,
+): Promise<RefundRequestDto> {
+  return apiFetch<RefundRequestDto>(
+    `/payments/${encodeURIComponent(reference)}/refund-requests`,
+    {
+      method: 'POST',
+      body: JSON.stringify(body),
+    },
+  );
 }
 
 /** Fetches read-only notification delivery statuses per channel for a payment reference. */

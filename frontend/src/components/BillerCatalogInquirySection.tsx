@@ -171,6 +171,7 @@ export function BillerCatalogInquirySection() {
       refreshedPaymentRefs.current.add(reference);
       void queryClient.invalidateQueries({ queryKey: walletKeys.balance });
       void queryClient.invalidateQueries({ queryKey: walletKeys.ledger });
+      void queryClient.invalidateQueries({ queryKey: paymentKeys.list });
     },
     [queryClient],
   );
