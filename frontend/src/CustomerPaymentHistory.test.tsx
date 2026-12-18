@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -257,5 +257,77 @@ describe('Customer payment history and refund request flow', () => {
       'A refund request already exists for this payment.',
     );
     expect(refundPostCount).toBe(1);
+  });
+
+  it('displays Biller Service labels in history and short-polls non-terminal receipts until terminal', async () => {
+    let pollCount = 0;
+    const pendingPayment: PaymentResponse = {
+      reference: 'PAY-POLL-1',
+      customerId: 'cust-1',
+      billerServiceId: 10,
+      billerName: 'ElectroCo',
+      serviceName: 'Electricity Bill',
+      billAmount: 120,
+      feeAmount: 5,
+      totalAmount: 125,
+      status: 'Accepted',
+      failureReason: null,
+      history: [
+        { status: 'Initiated', occurredAt: '2026-12-18T14:00:00Z' },
+        { status: 'Accepted', occurredAt: '2026-12-18T14:00:01Z' },
+      ],
+    };
+
+    const completedPayment: PaymentResponse = {
+      ...pendingPayment,
+      status: 'Completed',
+      history: [
+        ...pendingPayment.history,
+        { status: 'Completed', occurredAt: '2026-12-18T14:00:03Z' },
+      ],
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+
+      if (url === '/api/accounts/me') return jsonResponse(CUSTOMER_ACCOUNT);
+      if (url === '/api/wallet') {
+        return jsonResponse({
+          ownerUserId: 'cust-1',
+          currency: 'EGP',
+          availableBalance: 500,
+          heldBalance: 0,
+        });
+      }
+      if (url === '/api/wallet/ledger') return jsonResponse([]);
+      if (url === '/api/billers') return jsonResponse([]);
+      if (url === '/api/payments') {
+        return jsonResponse([pollCount > 0 ? completedPayment : pendingPayment]);
+      }
+      if (url === '/api/payments/PAY-POLL-1') {
+        pollCount += 1;
+        return jsonResponse(pollCount >= 1 ? completedPayment : pendingPayment);
+      }
+      if (url === '/api/payments/PAY-POLL-1/notifications') return jsonResponse([]);
+
+      throw new Error(`Unexpected fetch to ${url}`);
+    });
+
+    renderCustomerWorkspace();
+
+    const historySection = await screen.findByRole('region', { name: 'Payment History' });
+    expect(await within(historySection).findByText(/ElectroCo/)).toBeInTheDocument();
+    expect(within(historySection).getByText(/Electricity Bill/)).toBeInTheDocument();
+
+    fireEvent.click(within(historySection).getByRole('button', { name: 'View Receipt' }));
+
+    await waitFor(
+      () => {
+        expect(pollCount).toBeGreaterThanOrEqual(1);
+        const receipt = within(historySection).getByRole('region', { name: 'Payment Receipt' });
+        expect(within(receipt).getAllByText('Completed').length).toBeGreaterThan(0);
+      },
+      { timeout: 4000 },
+    );
   });
 });

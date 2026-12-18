@@ -612,6 +612,17 @@ export function BillerCatalogInquirySection({
               payment={displayedPayment}
               isPolling={isPolling}
               onStartNewPayment={resetPaymentState}
+              onRefreshStatus={async () => {
+                const latest = await queryClient.fetchQuery({
+                  queryKey: paymentKeys.byReference(displayedPayment.reference),
+                  queryFn: ({ signal }) =>
+                    fetchPaymentByReference(displayedPayment.reference, signal),
+                });
+                setActivePayment(latest);
+                if (!isPendingPaymentStatus(latest.status)) {
+                  invalidateWalletForPayment(latest.reference);
+                }
+              }}
             />
           )}
         </form>

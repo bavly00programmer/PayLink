@@ -156,10 +156,11 @@ public sealed class PaymentService(
                 return null;
 
             case BillerOutcome.Refused:
+                var refusedReason = string.IsNullOrWhiteSpace(result.FailureReason) ? DefaultFailureReason : result.FailureReason;
                 payment.Fail();
-                payment.SetFailureReason(result.FailureReason);
+                payment.SetFailureReason(refusedReason);
                 await wallet.ReleaseAsync(payment.Reference, ct);
-                return result.FailureReason;
+                return refusedReason;
 
             case BillerOutcome.Timeout:
                 payment.MarkUnknown(); // keep the hold; the resolution path handles later confirmation

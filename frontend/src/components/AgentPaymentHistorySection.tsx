@@ -2,8 +2,9 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { agentKeys, fetchAgentCommissions, type AgentCommissionResult } from '../api/agents';
 import { fetchPayments, paymentKeys, type PaymentResponse } from '../api/payments';
+import { useReceiptPolling } from '../hooks/useReceiptPolling';
 import { PaymentReceiptCard } from './PaymentReceiptCard';
-import { formatEgp } from '../utils/format';
+import { formatBillerServiceLabel, formatEgp } from '../utils/format';
 import { getPaymentStatusBadgeClasses } from '../utils/statusStyles';
 
 function formatPaymentDate(payment: PaymentResponse): string {
@@ -55,6 +56,8 @@ export function AgentPaymentHistorySection() {
 
   const payments = paymentsQuery.data ?? [];
   const selectedPayment = payments.find((p) => p.reference === selectedReference) ?? null;
+  const { displayedPayment, isPolling, isRefreshing, refreshStatus } =
+    useReceiptPolling(selectedPayment);
 
   return (
     <section
@@ -92,6 +95,7 @@ export function AgentPaymentHistorySection() {
               <tr className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                 <th className="py-2 pr-4">Reference</th>
                 <th className="py-2 pr-4">Customer</th>
+                <th className="py-2 pr-4">Biller Service</th>
                 <th className="py-2 pr-4">Status</th>
                 <th className="py-2 pr-4">Total</th>
                 <th className="py-2 pr-4">Commission</th>
@@ -111,6 +115,9 @@ export function AgentPaymentHistorySection() {
                     </td>
                     <td className="py-3 pr-4 font-mono text-xs text-slate-700">
                       {payment.customerId}
+                    </td>
+                    <td className="py-3 pr-4 text-xs text-slate-700">
+                      {formatBillerServiceLabel(payment)}
                     </td>
                     <td className="py-3 pr-4">
                       <span
@@ -168,12 +175,15 @@ export function AgentPaymentHistorySection() {
         </div>
       )}
 
-      {selectedPayment && (
+      {displayedPayment && (
         <div className="mt-4">
           <PaymentReceiptCard
-            payment={selectedPayment}
-            isPolling={false}
-            onStartNewPayment={() => {}}
+            payment={displayedPayment}
+            isPolling={isPolling}
+            onStartNewPayment={() => setSelectedReference(null)}
+            actionLabel="Close Receipt"
+            onRefreshStatus={refreshStatus}
+            isRefreshing={isRefreshing}
           />
         </div>
       )}

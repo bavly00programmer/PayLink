@@ -40,6 +40,18 @@ export function formatCategorizedFailures(failuresByStatus: Record<string, numbe
   return entries.map(([category, count]) => `${category}: ${count}`).join(', ');
 }
 
+/** Formats a payment's Biller and Biller Service label with an ID fallback. */
+export function formatBillerServiceLabel(payment: {
+  billerName?: string | null;
+  serviceName?: string | null;
+  billerServiceId: number;
+}): string {
+  if (payment.billerName && payment.serviceName) {
+    return `${payment.billerName} — ${payment.serviceName}`;
+  }
+  return payment.billerName ?? payment.serviceName ?? `Service #${payment.billerServiceId}`;
+}
+
 /** Extracts a readable error message from an unknown thrown value. */
 export function formatError(err: unknown, fallback = 'An unexpected error occurred.'): string {
   if (err instanceof Error && err.message) {

@@ -1,12 +1,14 @@
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  fetchPaymentByReference,
   fetchPaymentNotifications,
   paymentKeys,
   type PaymentNotificationStatus,
   type PaymentResponse,
   type PaymentStatus,
 } from '../api/payments';
-import { formatEgp } from '../utils/format';
+import { formatBillerServiceLabel, formatEgp } from '../utils/format';
 import {
   getNotificationStatusBadgeClasses,
   getPaymentStatusBadgeClasses,
@@ -17,6 +19,8 @@ interface PaymentReceiptCardProps {
   isPolling: boolean;
   onStartNewPayment: () => void;
   actionLabel?: string;
+  onRefreshStatus?: () => void | Promise<unknown>;
+  isRefreshing?: boolean;
 }
 
 function getOutcomeHint(status: PaymentStatus): string | null {
@@ -51,8 +55,19 @@ export function PaymentReceiptCard({
   isPolling,
   onStartNewPayment,
   actionLabel = 'Start New Payment',
+  onRefreshStatus,
+  isRefreshing = false,
 }: PaymentReceiptCardProps) {
+  const queryClient = useQueryClient();
+  const [localRefreshing, setLocalRefreshing] = useState(false);
   const outcomeHint = getOutcomeHint(payment.status);
+  const showFailureReason =
+    Boolean(payment.failureReason) &&
+    (payment.status === 'Rejected' ||
+      payment.status === 'Failed' ||
+      payment.status === 'Unknown');
+  const billerLabel =
+    payment.billerName || payment.serviceName ? formatBillerServiceLabel(payment) : null;
   const notificationsQuery = useQuery({
     queryKey: paymentKeys.notifications(payment.reference),
     queryFn: ({ signal }) => fetchPaymentNotifications(payment.reference, signal),
@@ -71,6 +86,25 @@ export function PaymentReceiptCard({
     },
   });
 
+  async function handleRefreshStatus() {
+    setLocalRefreshing(true);
+    try {
+      const paymentRefresh = onRefreshStatus
+        ? Promise.resolve(onRefreshStatus())
+        : queryClient
+            .fetchQuery({
+              queryKey: paymentKeys.byReference(payment.reference),
+              queryFn: ({ signal }) => fetchPaymentByReference(payment.reference, signal),
+            })
+            .then(() => queryClient.invalidateQueries({ queryKey: paymentKeys.list }));
+      await Promise.all([paymentRefresh, notificationsQuery.refetch()]);
+    } finally {
+      setLocalRefreshing(false);
+    }
+  }
+
+  const refreshing = isRefreshing || localRefreshing || notificationsQuery.isFetching;
+
   return (
     <section
       aria-label="Payment Receipt"
@@ -79,6 +113,9 @@ export function PaymentReceiptCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-semibold text-slate-900">Payment Receipt</h3>
+          {billerLabel && (
+            <p className="mt-0.5 text-xs font-medium text-slate-700">{billerLabel}</p>
+          )}
           {isPolling && (
             <p className="mt-0.5 text-xs font-medium text-sky-700">
               Awaiting Biller Callback resolution...
@@ -96,6 +133,36 @@ export function PaymentReceiptCard({
           {payment.status}
         </span>
       </div>
+
+      {showFailureReason && (
+        <div
+          role="alert"
+          className={`mt-3 rounded-lg border px-3 py-2 text-xs font-medium ${
+            payment.status === 'Unknown'
+              ? 'border-amber-200 bg-amber-50 text-amber-900'
+              : 'border-rose-200 bg-rose-50 text-rose-900'
+          }`}
+        >
+          <span className="font-semibold">Reason: </span>
+          {payment.failureReason}
+        </div>
+      )}
+
+      {payment.status === 'Unknown' && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2.5 text-xs text-amber-900">
+          <p>
+            PayLink automatically retries uncertain payments at 1, 5, and 15 minutes before nightly reconciliation.
+          </p>
+          <button
+            type="button"
+            onClick={() => void handleRefreshStatus()}
+            disabled={refreshing}
+            className="rounded-md border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+          >
+            {refreshing ? 'Refreshing...' : 'Refresh status'}
+          </button>
+        </div>
+      )}
 
       <dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div>

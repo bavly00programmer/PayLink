@@ -30,9 +30,12 @@ public sealed record PaymentResponse(
     decimal FeeAmount,
     decimal TotalAmount,
     string Status,
-    IReadOnlyList<PaymentHistoryItem> History)
+    IReadOnlyList<PaymentHistoryItem> History,
+    string? FailureReason = null,
+    string? BillerName = null,
+    string? ServiceName = null)
 {
-    public static PaymentResponse From(Payment p) => new(
+    public static PaymentResponse From(Payment p, BillerServiceDetails? service = null) => new(
         p.Reference,
         p.CustomerId,
         p.BillerServiceId,
@@ -40,7 +43,10 @@ public sealed record PaymentResponse(
         p.FeeAmount,
         p.TotalAmount,
         p.Status.ToString(),
-        p.History.Select(h => new PaymentHistoryItem(h.Status.ToString(), h.OccurredAt)).ToList());
+        p.History.Select(h => new PaymentHistoryItem(h.Status.ToString(), h.OccurredAt)).ToList(),
+        p.FailureReason,
+        service?.BillerName,
+        service?.Name);
 }
 
 public static class PaymentEndpoints
@@ -93,7 +99,7 @@ public static class PaymentEndpoints
                 PromotionApplied: promotionApplied);
             var payment = await payments.InitiateAsync(command, cancellationToken);
 
-            return Results.Ok(PaymentResponse.From(payment));
+            return Results.Ok(PaymentResponse.From(payment, service));
         })
         .WithName("InitiatePayment")
         .RequireAuthorization(policy => policy.RequireRole("Customer", "Agent"));
@@ -101,6 +107,7 @@ public static class PaymentEndpoints
         endpoints.MapGet("/payments", async (
             ClaimsPrincipal user,
             IPaymentReader reader,
+            IAdminBillerCatalogReader adminCatalog,
             CancellationToken cancellationToken) =>
         {
             var userId = GetUserId(user);
@@ -115,7 +122,9 @@ public static class PaymentEndpoints
             else
                 return Results.Forbid();
 
-            return Results.Ok(payments.Select(PaymentResponse.From).ToList());
+            var billers = await adminCatalog.GetAllBillersAsync(cancellationToken);
+            var servicesById = billers.SelectMany(b => b.Services).ToDictionary(s => s.ServiceId);
+            return Results.Ok(payments.Select(p => PaymentResponse.From(p, servicesById.GetValueOrDefault(p.BillerServiceId))).ToList());
         })
         .WithName("GetPayments")
         .RequireAuthorization(policy => policy.RequireRole("Customer", "Agent"));
@@ -124,10 +133,15 @@ public static class PaymentEndpoints
             string reference,
             ClaimsPrincipal user,
             IPaymentReader reader,
+            IBillerCatalogReader catalogReader,
             CancellationToken cancellationToken) =>
         {
             var (payment, error) = await AuthorizePaymentAccessAsync(reference, user, reader, cancellationToken);
-            return error is not null ? error : Results.Ok(PaymentResponse.From(payment!));
+            if (error is not null)
+                return error;
+
+            var service = await catalogReader.GetServiceByIdAsync(payment!.BillerServiceId, cancellationToken);
+            return Results.Ok(PaymentResponse.From(payment!, service));
         })
         .WithName("GetPayment")
         .RequireAuthorization(policy => policy.RequireRole("Customer", "Agent", "SupportEmployee"));

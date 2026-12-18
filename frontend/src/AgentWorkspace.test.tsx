@@ -298,4 +298,73 @@ describe('Agent Role Workspace', () => {
     expect(within(historySection).getAllByText(/EGP 2\.50/).length).toBeGreaterThan(0);
     expect(within(historySection).getByText('Credited')).toBeInTheDocument();
   });
+
+  it('displays Biller Service labels, closes Agent receipt, and short-polls non-terminal history receipts', async () => {
+    let pollCount = 0;
+    const pendingAgentPayment: PaymentResponse = {
+      reference: 'PAY-AG-POLL',
+      customerId: 'cust-42',
+      billerServiceId: 10,
+      billerName: 'AquaCo',
+      serviceName: 'Water Bill',
+      billAmount: 80,
+      feeAmount: 4,
+      totalAmount: 84,
+      status: 'SentToBiller',
+      failureReason: null,
+      history: [
+        { status: 'Initiated', occurredAt: '2026-12-18T14:10:00Z' },
+        { status: 'SentToBiller', occurredAt: '2026-12-18T14:10:01Z' },
+      ],
+    };
+
+    const completedAgentPayment: PaymentResponse = {
+      ...pendingAgentPayment,
+      status: 'Completed',
+      history: [
+        ...pendingAgentPayment.history,
+        { status: 'Completed', occurredAt: '2026-12-18T14:10:03Z' },
+      ],
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+
+      if (url === '/api/accounts/me') return jsonResponse(AGENT_ACCOUNT);
+      if (url === '/api/billers') return jsonResponse([]);
+      if (url === '/api/payments') {
+        return jsonResponse([pollCount > 0 ? completedAgentPayment : pendingAgentPayment]);
+      }
+      if (url === '/api/payments/PAY-AG-POLL') {
+        pollCount += 1;
+        return jsonResponse(completedAgentPayment);
+      }
+      if (url === '/api/payments/PAY-AG-POLL/notifications') return jsonResponse([]);
+      if (url === '/api/agents/commissions') return jsonResponse([]);
+
+      return jsonResponse({ message: `Unhandled ${url}` }, 404);
+    });
+
+    renderAgentWorkspace('/agent?tab=history');
+
+    const historyHeading = await screen.findByRole('heading', { name: /agent payment history/i });
+    const historySection = historyHeading.closest('section')!;
+    expect(await within(historySection).findByText(/AquaCo/)).toBeInTheDocument();
+    expect(within(historySection).getByText(/Water Bill/)).toBeInTheDocument();
+
+    fireEvent.click(within(historySection).getByRole('button', { name: 'View Receipt' }));
+
+    await waitFor(
+      () => {
+        expect(pollCount).toBeGreaterThanOrEqual(1);
+        const receipt = within(historySection).getByRole('region', { name: 'Payment Receipt' });
+        expect(within(receipt).getAllByText('Completed').length).toBeGreaterThan(0);
+      },
+      { timeout: 4000 },
+    );
+
+    const closeButton = within(historySection).getByRole('button', { name: 'Close Receipt' });
+    fireEvent.click(closeButton);
+    expect(within(historySection).queryByRole('region', { name: 'Payment Receipt' })).not.toBeInTheDocument();
+  });
 });

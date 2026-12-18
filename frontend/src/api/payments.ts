@@ -29,10 +29,13 @@ export interface PaymentResponse {
   reference: string;
   customerId: string;
   billerServiceId: number;
+  billerName?: string | null;
+  serviceName?: string | null;
   billAmount: number;
   feeAmount: number;
   totalAmount: number;
   status: PaymentStatus;
+  failureReason?: string | null;
   history: PaymentHistoryItem[];
 }
 

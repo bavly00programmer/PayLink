@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchPayments, paymentKeys, type PaymentResponse } from '../api/payments';
 import { PaymentReceiptCard } from './PaymentReceiptCard';
-import { formatEgp } from '../utils/format';
+import { formatBillerServiceLabel, formatEgp } from '../utils/format';
 import { getPaymentStatusBadgeClasses } from '../utils/statusStyles';
+import { useReceiptPolling } from '../hooks/useReceiptPolling';
+
 import { RefundRequestForm } from './RefundRequestForm';
 
 function formatPaymentDate(payment: PaymentResponse): string {
@@ -25,6 +27,8 @@ export function CustomerPaymentHistorySection() {
 
   const payments = paymentsQuery.data ?? [];
   const selectedPayment = payments.find((p) => p.reference === selectedReference) ?? null;
+  const { displayedPayment, isPolling, isRefreshing, refreshStatus } =
+    useReceiptPolling(selectedPayment);
 
   return (
     <section
@@ -52,6 +56,7 @@ export function CustomerPaymentHistorySection() {
             <thead>
               <tr className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                 <th className="py-2 pr-4">Reference</th>
+                <th className="py-2 pr-4">Biller Service</th>
                 <th className="py-2 pr-4">Status</th>
                 <th className="py-2 pr-4">Total</th>
                 <th className="py-2 pr-4">Date</th>
@@ -65,6 +70,9 @@ export function CustomerPaymentHistorySection() {
                   <tr key={payment.reference}>
                     <td className="py-3 pr-4 font-mono text-xs font-semibold text-slate-900">
                       {payment.reference}
+                    </td>
+                    <td className="py-3 pr-4 text-xs text-slate-700">
+                      {formatBillerServiceLabel(payment)}
                     </td>
                     <td className="py-3 pr-4">
                       <span
@@ -100,19 +108,21 @@ export function CustomerPaymentHistorySection() {
         </div>
       )}
 
-      {selectedPayment && (
+      {displayedPayment && (
         <>
           <PaymentReceiptCard
-            payment={selectedPayment}
-            isPolling={false}
+            payment={displayedPayment}
+            isPolling={isPolling}
             onStartNewPayment={() => setSelectedReference(null)}
             actionLabel="Close Receipt"
+            onRefreshStatus={refreshStatus}
+            isRefreshing={isRefreshing}
           />
 
-          {selectedPayment.status === 'Completed' && (
+          {displayedPayment.status === 'Completed' && (
             <RefundRequestForm
-              key={selectedPayment.reference}
-              payment={selectedPayment}
+              key={displayedPayment.reference}
+              payment={displayedPayment}
             />
           )}
         </>
