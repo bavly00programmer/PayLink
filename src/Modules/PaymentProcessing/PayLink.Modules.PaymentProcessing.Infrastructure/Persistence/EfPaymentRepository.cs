@@ -65,6 +65,7 @@ public sealed partial class EfPaymentRepository : IPaymentRepository
                 .SingleAsync(p => p.Reference == payment.Reference, cancellationToken);
 
         record.Status = payment.Status;
+        record.FailureReason = payment.FailureReason;
 
         // History is append-only: only add the entries that are not stored yet.
         foreach (var entry in payment.History.Skip(record.History.Count))
@@ -92,6 +93,7 @@ public sealed partial class EfPaymentRepository : IPaymentRepository
         BillerServiceId = payment.BillerServiceId,
         AgentId = payment.AgentId,
         PromotionApplied = payment.PromotionApplied,
+        FailureReason = payment.FailureReason,
         BillAmount = payment.BillAmount,
         FeeAmount = payment.FeeAmount,
         Status = payment.Status,
@@ -111,5 +113,6 @@ public sealed partial class EfPaymentRepository : IPaymentRepository
         record.Status,
         record.History.OrderBy(h => h.Id).Select(h => new PaymentHistoryEntry(h.Status, h.OccurredAt)),
         record.AgentId,
-        record.PromotionApplied);
+        record.PromotionApplied,
+        record.FailureReason);
 }

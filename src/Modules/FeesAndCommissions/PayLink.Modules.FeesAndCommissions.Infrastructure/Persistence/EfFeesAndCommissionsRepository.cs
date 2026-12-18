@@ -5,7 +5,7 @@ using PayLink.Modules.FeesAndCommissions.Domain.Promotions;
 
 namespace PayLink.Modules.FeesAndCommissions.Infrastructure.Persistence;
 
-public sealed class EfFeesAndCommissionsRepository(FeesAndCommissionsDbContext db) : IPromotionRepository, IAgentCommissionRepository
+public sealed class EfFeesAndCommissionsRepository(FeesAndCommissionsDbContext db) : IPromotionRepository, IAgentCommissionRepository, IAgentCommissionAnalyticsReader
 {
     public async Task<Promotion?> GetActiveAsync(int billerServiceId, DateTimeOffset at, CancellationToken cancellationToken = default)
     {
@@ -59,4 +59,9 @@ public sealed class EfFeesAndCommissionsRepository(FeesAndCommissionsDbContext d
         db.AgentCommissions.Update(commission);
         await db.SaveChangesAsync(cancellationToken);
     }
+
+    public async Task<decimal> GetCreditedTotalAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken cancellationToken = default)
+        => await db.AgentCommissions.AsNoTracking()
+            .Where(x => x.Status == CommissionStatus.Credited && x.UpdatedAt >= fromUtc && x.UpdatedAt < toUtc)
+            .Select(x => (decimal?)x.Amount).SumAsync(cancellationToken) ?? 0m;
 }

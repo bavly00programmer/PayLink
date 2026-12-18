@@ -18,6 +18,7 @@ public partial class Payment
     public int BillerServiceId { get; private set; }
     public string? AgentId { get; private set; }
     public bool PromotionApplied { get; private set; }
+    public string? FailureReason { get; private set; }
     public decimal BillAmount { get; private set; }
     public decimal FeeAmount { get; private set; }
     public decimal TotalAmount => BillAmount + FeeAmount;
@@ -50,6 +51,7 @@ public partial class Payment
     public void Fail() => Apply(_state.Fail());
     public void MarkUnknown() => Apply(_state.MarkUnknown());
     public void Refund() => Apply(_state.Refund());
+    public void SetFailureReason(string? reason) => FailureReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
 
     // If the transition throws, Apply is never reached, so invalid transitions leave no history.
     private void Apply(IPaymentState next)

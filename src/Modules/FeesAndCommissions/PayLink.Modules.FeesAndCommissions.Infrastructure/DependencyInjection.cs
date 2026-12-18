@@ -24,6 +24,7 @@ public static class DependencyInjection
         services.AddScoped<EfFeesAndCommissionsRepository>();
         services.AddScoped<IPromotionRepository>(sp => sp.GetRequiredService<EfFeesAndCommissionsRepository>());
         services.AddScoped<IAgentCommissionRepository>(sp => sp.GetRequiredService<EfFeesAndCommissionsRepository>());
+        services.AddScoped<IAgentCommissionAnalyticsReader>(sp => sp.GetRequiredService<EfFeesAndCommissionsRepository>());
         services.AddScoped<IFeesAndCommissionsService, FeesAndCommissionsService>();
 
         return services;

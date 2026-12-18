@@ -58,10 +58,12 @@ public sealed class PaymentService(
         if (!screening.Passed)
         {
             payment.Reject();
+            payment.SetFailureReason(screening.Reason);
         }
         else if (!await wallet.TryHoldAsync(payment.CustomerId, payment.Reference, payment.TotalAmount, ct))
         {
             payment.Reject();
+            payment.SetFailureReason("Insufficient wallet balance.");
         }
         else
         {
@@ -91,7 +93,10 @@ public sealed class PaymentService(
         if (outcome == BillerOutcome.Success)
             payment.Complete();
         else
+        {
             payment.Fail();
+            payment.SetFailureReason(failureReason);
+        }
 
         try
         {
@@ -151,11 +156,13 @@ public sealed class PaymentService(
 
             case BillerOutcome.Refused:
                 payment.Fail();
+                payment.SetFailureReason(result.FailureReason);
                 await wallet.ReleaseAsync(payment.Reference, ct);
                 return result.FailureReason;
 
             case BillerOutcome.Timeout:
                 payment.MarkUnknown(); // keep the hold; the resolution path handles later confirmation
+                payment.SetFailureReason("Biller timeout; outcome is unknown.");
                 return null;
 
             default:

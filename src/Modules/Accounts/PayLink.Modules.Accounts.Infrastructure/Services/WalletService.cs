@@ -1,5 +1,8 @@
 using System.Data;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using PayLink.Modules.Audit.Application.Auditing;
 using PayLink.Modules.Accounts.Application.Wallet;
 using PayLink.Modules.Accounts.Domain.Entities;
 using PayLink.Modules.Accounts.Domain.Enums;
@@ -7,8 +10,9 @@ using PayLink.Modules.Accounts.Infrastructure.Persistence;
 
 namespace PayLink.Modules.Accounts.Infrastructure.Services;
 
-public sealed class WalletService(AccountsDbContext db, TimeProvider clock) : IWalletService
+public sealed class WalletService(AccountsDbContext db, TimeProvider clock, IAuditLogger? audit = null) : IWalletService
 {
+    private readonly IAuditLogger _audit = audit ?? new NoOpAuditLogger();
     public async Task<WalletBalanceDto?> GetBalanceAsync(
         string ownerUserId,
         CancellationToken cancellationToken = default)
@@ -90,6 +94,9 @@ public sealed class WalletService(AccountsDbContext db, TimeProvider clock) : IW
 
         var wallet = await db.Wallets.AsNoTracking()
             .SingleAsync(x => x.OwnerUserId == ownerUserId, cancellationToken);
+        var availableBefore = await db.LedgerEntries.Where(x => x.WalletId == wallet.Id && x.BalanceBucket == BalanceBucket.Available)
+            .Select(x => x.Amount).ToListAsync(cancellationToken);
+        var balanceBefore = availableBefore.Sum();
 
         if (method == TopUpMethod.AgentCash)
         {
@@ -107,6 +114,16 @@ public sealed class WalletService(AccountsDbContext db, TimeProvider clock) : IW
             "WalletTopUp", reference, now));
 
         await db.SaveChangesAsync(cancellationToken);
+        await _audit.LogInTransactionAsync(db.Database.GetDbConnection(), transaction.GetDbTransaction(),
+            new AuditEntry(agentUserId ?? ownerUserId, "WalletToppedUp", "Wallet", wallet.Id.ToString(),
+                clock.GetUtcNow(), JsonSerializer.Serialize(new
+                {
+                    Reference = reference,
+                    Amount = normalizedAmount,
+                    Method = method.ToString(),
+                    AvailableBalanceBefore = balanceBefore,
+                    AvailableBalanceAfter = balanceBefore + normalizedAmount
+                })), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         return new WalletTopUpResult(reference, normalizedAmount, topUp.Status.ToString(), now);

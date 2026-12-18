@@ -67,6 +67,9 @@ public sealed class PaymentNotificationObserver(
                         PaymentFailedIntegrationEvent failed => await RecordAsync(
                             (service, ct) => service.HandleFailedAsync(failed, ct),
                             stoppingToken),
+                        RefundCreditedIntegrationEvent refund => await RecordAsync(
+                            (service, ct) => service.HandleRefundCreditedAsync(refund, ct),
+                            stoppingToken),
                         _ => []
                     };
 

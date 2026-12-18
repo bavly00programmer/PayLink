@@ -44,6 +44,10 @@ public static class NotificationTemplates
                 $"Payment failed: your {totalAmount:F2} EGP payment to {name} was refused (bill amount {billAmount:F2} EGP + service fee {serviceFee:F2} EGP). Reason: {reason} Your held amount has been released back to your wallet. Reference: {paymentReference}."));
     }
 
+    public static NotificationTemplate RenderRefundCredited(string paymentReference, decimal amount)
+        => new("Refund credited", string.Create(CultureInfo.InvariantCulture,
+            $"Your refund of {amount:F2} EGP for payment {paymentReference} has been credited to your wallet."));
+
     private static string NormalizeBillerName(string billerName)
         => string.IsNullOrWhiteSpace(billerName) ? "the biller" : billerName.Trim();
 }

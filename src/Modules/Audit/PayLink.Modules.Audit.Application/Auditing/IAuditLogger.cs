@@ -1,3 +1,5 @@
+using System.Data.Common;
+
 namespace PayLink.Modules.Audit.Application.Auditing;
 
 public sealed record AuditEntry(
@@ -11,6 +13,9 @@ public sealed record AuditEntry(
 public interface IAuditLogger
 {
     ValueTask LogAsync(AuditEntry entry, CancellationToken cancellationToken = default);
+
+    ValueTask LogInTransactionAsync(DbConnection connection, DbTransaction transaction, AuditEntry entry,
+        CancellationToken cancellationToken = default) => LogAsync(entry, cancellationToken);
 }
 
 public sealed class NoOpAuditLogger : IAuditLogger

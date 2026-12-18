@@ -55,6 +55,13 @@ public sealed class NotificationEventService(
                 failedEvent.FailureReason),
             cancellationToken);
 
+    public Task<IReadOnlyList<Notification>> HandleRefundCreditedAsync(
+        RefundCreditedIntegrationEvent refundEvent, CancellationToken cancellationToken = default)
+        => CreatePendingNotificationsAsync(
+            $"REF-{refundEvent.RefundRequestId}", refundEvent.CustomerId, refundEvent.BillerServiceId,
+            refundEvent.OccurredAt, _ => NotificationTemplates.RenderRefundCredited(
+                refundEvent.PaymentReference, refundEvent.Amount), cancellationToken);
+
     private async Task<IReadOnlyList<Notification>> CreatePendingNotificationsAsync(
         string paymentReference,
         string customerId,
