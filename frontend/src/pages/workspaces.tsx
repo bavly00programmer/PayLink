@@ -8,6 +8,8 @@ import { AgentPaymentHistorySection } from '../components/AgentPaymentHistorySec
 import { BillerCatalogInquirySection } from '../components/BillerCatalogInquirySection';
 import { CustomerPaymentHistorySection } from '../components/CustomerPaymentHistorySection';
 import { CustomerWalletSection } from '../components/CustomerWalletSection';
+import { SupportCustomerAccountSection } from '../components/SupportCustomerAccountSection';
+import { SupportRefundReviewSection } from '../components/SupportRefundReviewSection';
 
 /** Customer Role Workspace landing view with wallet overview, ledger, top-up, biller inquiry, and payment history. */
 export function CustomerWorkspacePage() {
@@ -70,14 +72,19 @@ export function AdminWorkspacePage() {
   );
 }
 
-/** SupportEmployee Role Workspace landing view (expanded in subsequent issues). */
+/** SupportEmployee Role Workspace landing view with refund review and customer account blocks. */
 export function SupportWorkspacePage() {
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-      <h1 className="text-xl font-semibold text-slate-900">Support Workspace</h1>
-      <p className="mt-1 text-sm text-slate-600">
-        Review refund requests and manage customer account blocks.
-      </p>
-    </section>
+    <div className="space-y-6">
+      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h1 className="text-xl font-semibold text-slate-900">Support Workspace</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Review refund requests and manage customer account blocks.
+        </p>
+      </section>
+
+      <SupportRefundReviewSection />
+      <SupportCustomerAccountSection />
+    </div>
   );
 }

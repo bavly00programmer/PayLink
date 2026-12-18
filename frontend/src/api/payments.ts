@@ -41,7 +41,7 @@ export interface RefundRequestBody {
   disputeReason: string;
 }
 
-export type RefundRequestStatus = 'PendingApproval' | 'Approved' | (string & {});
+export type RefundRequestStatus = 'PendingApproval' | 'Approved' | 'Rejected' | (string & {});
 
 export interface RefundRequestDto {
   id: string;
@@ -54,6 +54,9 @@ export interface RefundRequestDto {
   approvedBy: string | null;
   approvalRationale: string | null;
   approvedAtUtc: string | null;
+  rejectedBy: string | null;
+  rejectionRationale: string | null;
+  rejectedAtUtc: string | null;
 }
 
 export type NotificationChannel = 'SMS' | 'Email' | 'Push' | (string & {});
@@ -130,6 +133,39 @@ export function submitRefundRequest(
       body: JSON.stringify(body),
     },
   );
+}
+
+/** TanStack Query keys for Support refund review queries. */
+export const supportRefundKeys = {
+  pending: ['support', 'refund-requests', 'pending'] as const,
+  all: ['support', 'refund-requests'] as const,
+};
+
+/** Fetches the pending refund review queue for SupportEmployees. */
+export function fetchPendingRefundRequests(signal?: AbortSignal): Promise<RefundRequestDto[]> {
+  return apiFetch<RefundRequestDto[]>('/support/refund-requests', { signal });
+}
+
+/** Approves a pending refund request with a documented Support rationale. */
+export function approveRefundRequest(
+  id: string,
+  rationale: string,
+): Promise<RefundRequestDto> {
+  return apiFetch<RefundRequestDto>(`/support/refund-requests/${encodeURIComponent(id)}/approve`, {
+    method: 'POST',
+    body: JSON.stringify({ rationale }),
+  });
+}
+
+/** Rejects a pending refund request with a documented Support rationale. */
+export function rejectRefundRequest(
+  id: string,
+  rationale: string,
+): Promise<RefundRequestDto> {
+  return apiFetch<RefundRequestDto>(`/support/refund-requests/${encodeURIComponent(id)}/reject`, {
+    method: 'POST',
+    body: JSON.stringify({ rationale }),
+  });
 }
 
 /** Fetches read-only notification delivery statuses per channel for a payment reference. */

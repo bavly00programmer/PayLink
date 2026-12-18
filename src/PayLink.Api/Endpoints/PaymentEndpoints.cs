@@ -20,6 +20,7 @@ public sealed record InitiatePaymentRequest(
 public sealed record PaymentHistoryItem(string Status, DateTimeOffset OccurredAt);
 public sealed record RefundRequestBody(decimal Amount, string DisputeReason);
 public sealed record ApproveRefundBody(string Rationale);
+public sealed record RejectRefundBody(string Rationale);
 
 public sealed record PaymentResponse(
     string Reference,
@@ -184,6 +185,22 @@ public static class PaymentEndpoints
             catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
         })
         .WithName("ApproveRefundRequest")
+        .RequireAuthorization(policy => policy.RequireRole("SupportEmployee"));
+
+        endpoints.MapPost("/support/refund-requests/{id:guid}/reject", async (
+            Guid id, RejectRefundBody request, ClaimsPrincipal user, RefundService refunds, CancellationToken cancellationToken) =>
+        {
+            var supportId = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub");
+            if (supportId is null) return Results.Unauthorized();
+            try
+            {
+                var result = await refunds.RejectAsync(id, supportId, request.Rationale, cancellationToken);
+                return result is null ? Results.NotFound() : Results.Ok(result);
+            }
+            catch (ArgumentException ex) { return Results.BadRequest(new { message = ex.Message }); }
+            catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
+        })
+        .WithName("RejectRefundRequest")
         .RequireAuthorization(policy => policy.RequireRole("SupportEmployee"));
 
         return endpoints;

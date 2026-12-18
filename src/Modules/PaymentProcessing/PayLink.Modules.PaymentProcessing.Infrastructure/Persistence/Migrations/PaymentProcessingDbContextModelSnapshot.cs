@@ -59,6 +59,9 @@ namespace PayLink.Modules.PaymentProcessing.Infrastructure.Persistence.Migration
                     b.Property<string>("CustomerId").IsRequired().HasMaxLength(450).HasColumnType("nvarchar(450)");
                     b.Property<string>("DisputeReason").IsRequired().HasMaxLength(2000).HasColumnType("nvarchar(2000)");
                     b.Property<string>("PaymentReference").IsRequired().HasMaxLength(64).HasColumnType("nvarchar(64)");
+                    b.Property<DateTimeOffset?>("RejectedAtUtc").HasColumnType("datetimeoffset");
+                    b.Property<string>("RejectedBy").HasMaxLength(450).HasColumnType("nvarchar(450)");
+                    b.Property<string>("RejectionRationale").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
                     b.Property<DateTimeOffset>("RequestedAtUtc").HasColumnType("datetimeoffset");
                     b.Property<string>("Status").IsRequired().HasMaxLength(32).HasColumnType("nvarchar(32)");
                     b.HasKey("Id");

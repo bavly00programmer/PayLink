@@ -6,7 +6,8 @@ namespace PayLink.Modules.PaymentProcessing.Application.Payments;
 
 public sealed record RefundRequestDto(Guid Id, string PaymentReference, string CustomerId, decimal Amount,
     string DisputeReason, string Status, DateTimeOffset RequestedAtUtc, string? ApprovedBy,
-    string? ApprovalRationale, DateTimeOffset? ApprovedAtUtc);
+    string? ApprovalRationale, DateTimeOffset? ApprovedAtUtc, string? RejectedBy = null,
+    string? RejectionRationale = null, DateTimeOffset? RejectedAtUtc = null);
 
 public interface IRefundRequestRepository
 {
@@ -38,6 +39,7 @@ public sealed class RefundService(IPaymentReader payments, IRefundRequestReposit
     {
         var request = await requests.FindAsync(id, cancellationToken);
         if (request is null) return null;
+        if (string.IsNullOrWhiteSpace(rationale)) throw new ArgumentException("Approval rationale is required.", nameof(rationale));
         if (request.Status == RefundRequestStatus.Approved) return ToDto(request);
         request.Approve(supportEmployeeId, rationale, clock.GetUtcNow());
         // The wallet operation is idempotent by refund request ID, so a retry after a process crash cannot double-credit.
@@ -52,6 +54,20 @@ public sealed class RefundService(IPaymentReader payments, IRefundRequestReposit
         return ToDto(request);
     }
 
+    public async Task<RefundRequestDto?> RejectAsync(Guid id, string supportEmployeeId, string rationale,
+        CancellationToken cancellationToken = default)
+    {
+        var request = await requests.FindAsync(id, cancellationToken);
+        if (request is null) return null;
+        if (string.IsNullOrWhiteSpace(rationale)) throw new ArgumentException("Rejection rationale is required.", nameof(rationale));
+        if (request.Status == RefundRequestStatus.Rejected) return ToDto(request);
+        request.Reject(supportEmployeeId, rationale, clock.GetUtcNow());
+        await requests.UpdateAsync(request, cancellationToken);
+        await audit.LogAsync(new AuditEntry(supportEmployeeId, "RefundRejected", "RefundRequest", request.Id.ToString(),
+            clock.GetUtcNow(), $"PaymentReference={request.PaymentReference};Amount={request.Amount};Rationale={request.RejectionRationale}"), cancellationToken);
+        return ToDto(request);
+    }
+
     public async Task<IReadOnlyList<RefundRequestDto>> GetPendingAsync(CancellationToken cancellationToken = default)
     {
         return (await requests.GetPendingAsync(cancellationToken)).Select(ToDto).ToArray();
@@ -59,5 +75,6 @@ public sealed class RefundService(IPaymentReader payments, IRefundRequestReposit
 
     private static RefundRequestDto ToDto(RefundRequest request) => new(request.Id, request.PaymentReference,
         request.CustomerId, request.Amount, request.DisputeReason, request.Status.ToString(), request.RequestedAtUtc,
-        request.ApprovedBy, request.ApprovalRationale, request.ApprovedAtUtc);
+        request.ApprovedBy, request.ApprovalRationale, request.ApprovedAtUtc,
+        request.RejectedBy, request.RejectionRationale, request.RejectedAtUtc);
 }

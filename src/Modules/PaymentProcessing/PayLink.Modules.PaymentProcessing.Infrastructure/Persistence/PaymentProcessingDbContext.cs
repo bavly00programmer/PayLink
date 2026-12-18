@@ -61,6 +61,8 @@ public sealed class PaymentProcessingDbContext(DbContextOptions<PaymentProcessin
             refund.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
             refund.Property(x => x.ApprovedBy).HasMaxLength(450);
             refund.Property(x => x.ApprovalRationale).HasMaxLength(2000);
+            refund.Property(x => x.RejectedBy).HasMaxLength(450);
+            refund.Property(x => x.RejectionRationale).HasMaxLength(2000);
             refund.HasIndex(x => x.PaymentReference).IsUnique();
         });
 

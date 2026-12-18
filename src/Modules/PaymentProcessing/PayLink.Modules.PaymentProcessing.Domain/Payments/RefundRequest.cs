@@ -1,6 +1,6 @@
 namespace PayLink.Modules.PaymentProcessing.Domain.Payments;
 
-public enum RefundRequestStatus { PendingApproval, Approved }
+public enum RefundRequestStatus { PendingApproval, Approved, Rejected }
 
 public sealed class RefundRequest
 {
@@ -15,6 +15,9 @@ public sealed class RefundRequest
     public string? ApprovedBy { get; private set; }
     public string? ApprovalRationale { get; private set; }
     public DateTimeOffset? ApprovedAtUtc { get; private set; }
+    public string? RejectedBy { get; private set; }
+    public string? RejectionRationale { get; private set; }
+    public DateTimeOffset? RejectedAtUtc { get; private set; }
 
     public static RefundRequest Create(string paymentReference, string customerId, decimal amount,
         string reason, DateTimeOffset requestedAtUtc)
@@ -44,5 +47,16 @@ public sealed class RefundRequest
         ApprovedBy = supportEmployeeId.Trim();
         ApprovalRationale = rationale.Trim();
         ApprovedAtUtc = approvedAtUtc.ToUniversalTime();
+    }
+
+    public void Reject(string supportEmployeeId, string rationale, DateTimeOffset rejectedAtUtc)
+    {
+        if (Status != RefundRequestStatus.PendingApproval) throw new InvalidOperationException("Only pending refund requests can be rejected.");
+        if (string.IsNullOrWhiteSpace(supportEmployeeId)) throw new ArgumentException("Reviewer id is required.", nameof(supportEmployeeId));
+        if (string.IsNullOrWhiteSpace(rationale)) throw new ArgumentException("Rejection rationale is required.", nameof(rationale));
+        Status = RefundRequestStatus.Rejected;
+        RejectedBy = supportEmployeeId.Trim();
+        RejectionRationale = rationale.Trim();
+        RejectedAtUtc = rejectedAtUtc.ToUniversalTime();
     }
 }
