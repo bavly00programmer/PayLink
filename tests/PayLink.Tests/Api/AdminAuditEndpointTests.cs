@@ -15,6 +15,7 @@ using PayLink.Api.Endpoints;
 using PayLink.Modules.Accounts.Application.Accounts;
 using PayLink.Modules.Accounts.Domain.Enums;
 using PayLink.Modules.Accounts.Infrastructure.Persistence;
+using PayLink.Modules.Audit.Application.Auditing;
 using PayLink.Modules.Audit.Infrastructure.Persistence;
 using PayLink.Modules.FeesAndCommissions.Application.Contracts;
 using PayLink.Modules.FeesAndCommissions.Infrastructure.Persistence;
@@ -153,6 +154,97 @@ public sealed class AdminAuditEndpointTests : IClassFixture<AdminAuditApiFactory
             && e.EntityType == "SettlementReport"
             && e.EntityId == report.Id.ToString());
     }
+
+    [Fact]
+    public async Task Get_audit_log_requires_admin_role()
+    {
+        await _factory.ResetDatabasesAsync();
+        using var anonClient = _factory.CreateClient();
+        using var anonResponse = await anonClient.GetAsync("/admin/audit");
+        Assert.Equal(HttpStatusCode.Unauthorized, anonResponse.StatusCode);
+
+        using var supportClient = _factory.CreateRoleClient("SupportEmployee", "sup-1");
+        using var supportResponse = await supportClient.GetAsync("/admin/audit");
+        Assert.Equal(HttpStatusCode.Forbidden, supportResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task Get_audit_log_filters_by_actor_action_entity_date_range_and_paginates()
+    {
+        await _factory.ResetDatabasesAsync();
+        await _factory.SeedAuditEntriesAsync(
+            new AuditRecord
+            {
+                ActorId = "admin-1",
+                Action = "BillerCreated",
+                EntityType = "Biller",
+                EntityId = "1",
+                OccurredAt = new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero),
+                Details = "older",
+            },
+            new AuditRecord
+            {
+                ActorId = "admin-1",
+                Action = "PromotionCreated",
+                EntityType = "Promotion",
+                EntityId = "10",
+                OccurredAt = new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.Zero),
+                Details = "first",
+            },
+            new AuditRecord
+            {
+                ActorId = "admin-2",
+                Action = "PromotionCreated",
+                EntityType = "Promotion",
+                EntityId = "11",
+                OccurredAt = new DateTimeOffset(2026, 12, 18, 10, 0, 0, TimeSpan.Zero),
+                Details = "other-actor",
+            },
+            new AuditRecord
+            {
+                ActorId = "admin-1",
+                Action = "PromotionCreated",
+                EntityType = "Promotion",
+                EntityId = "12",
+                OccurredAt = new DateTimeOffset(2026, 12, 18, 11, 0, 0, TimeSpan.Zero),
+                Details = "second",
+            },
+            new AuditRecord
+            {
+                ActorId = "admin-1",
+                Action = "PromotionDisabled",
+                EntityType = "Promotion",
+                EntityId = "12",
+                OccurredAt = new DateTimeOffset(2026, 12, 19, 8, 0, 0, TimeSpan.Zero),
+                Details = "after-range",
+            });
+
+        using var client = _factory.CreateAdminClient("admin-reader");
+
+        using var filteredResponse = await client.GetAsync(
+            "/admin/audit?actor=admin-1&action=PromotionCreated&entity=Promotion&from=2026-12-18&to=2026-12-18&page=1&pageSize=1");
+        Assert.Equal(HttpStatusCode.OK, filteredResponse.StatusCode);
+
+        var page1 = await filteredResponse.Content.ReadFromJsonAsync<AuditLogPage>();
+        Assert.NotNull(page1);
+        Assert.Equal(1, page1.Page);
+        Assert.Equal(1, page1.PageSize);
+        Assert.Equal(2, page1.TotalCount);
+        var firstItem = Assert.Single(page1.Items);
+        Assert.Equal("12", firstItem.EntityId);
+        Assert.Equal("admin-1", firstItem.ActorId);
+
+        using var page2Response = await client.GetAsync(
+            "/admin/audit?actor=admin-1&action=PromotionCreated&entity=Promotion&from=2026-12-18&to=2026-12-18&page=2&pageSize=1");
+        Assert.Equal(HttpStatusCode.OK, page2Response.StatusCode);
+
+        var page2 = await page2Response.Content.ReadFromJsonAsync<AuditLogPage>();
+        Assert.NotNull(page2);
+        Assert.Equal(2, page2.Page);
+        Assert.Equal(2, page2.TotalCount);
+        var secondItem = Assert.Single(page2.Items);
+        Assert.Equal("10", secondItem.EntityId);
+    }
 }
 
 public sealed class AdminAuditApiFactory : WebApplicationFactory<Program>
@@ -188,11 +280,22 @@ public sealed class AdminAuditApiFactory : WebApplicationFactory<Program>
     }
 
     public HttpClient CreateAdminClient(string adminUserId)
+        => CreateRoleClient("Admin", adminUserId);
+
+    public HttpClient CreateRoleClient(string role, string userId)
     {
         var client = CreateClient();
-        client.DefaultRequestHeaders.Add("X-Test-Role", "Admin");
-        client.DefaultRequestHeaders.Add("X-Test-UserId", adminUserId);
+        client.DefaultRequestHeaders.Add("X-Test-Role", role);
+        client.DefaultRequestHeaders.Add("X-Test-UserId", userId);
         return client;
+    }
+
+    public async Task SeedAuditEntriesAsync(params AuditRecord[] records)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
+        db.AuditEntries.AddRange(records);
+        await db.SaveChangesAsync();
     }
 
     public async Task ResetDatabasesAsync()

@@ -44,6 +44,32 @@ export function validateFinancialAnalyticsRange(range: FinancialAnalyticsRange):
   return null;
 }
 
+export type AnalyticsDatePreset = 'today' | 'last7Days' | 'thisMonth';
+
+function formatUtcDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/** Computes a UTC `from`/`to` range for a quick financial analytics preset. */
+export function getAnalyticsPresetRange(
+  preset: AnalyticsDatePreset,
+  now: Date = new Date(),
+): FinancialAnalyticsRange {
+  const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const to = formatUtcDate(todayUtc);
+
+  if (preset === 'today') {
+    return { from: to, to };
+  }
+  if (preset === 'last7Days') {
+    const fromDate = new Date(todayUtc);
+    fromDate.setUTCDate(fromDate.getUTCDate() - 6);
+    return { from: formatUtcDate(fromDate), to };
+  }
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  return { from: formatUtcDate(monthStart), to };
+}
+
 /** Fetches financial analytics for a date range via `GET /admin/analytics/financial`. */
 export function fetchFinancialAnalytics(
   range: FinancialAnalyticsRange,

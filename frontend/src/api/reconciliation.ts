@@ -10,6 +10,14 @@ export interface SettlementJob {
   error: string | null;
 }
 
+/** Recent reconciliation job summary returned by `GET /admin/reconciliation/jobs`. */
+export interface SettlementJobSummary extends SettlementJob {
+  billerServiceId: number;
+  settlementDate: string;
+  fileName: string;
+  submittedAtUtc: string;
+}
+
 /** A single settlement discrepancy row on a reconciliation report. */
 export interface SettlementDiscrepancy {
   reference: string;
@@ -41,6 +49,7 @@ export interface SubmitSettlementJobRequest {
 
 /** TanStack Query keys for settlement reconciliation jobs and reports. */
 export const reconciliationKeys = {
+  jobs: ['reconciliation', 'jobs'] as const,
   job: (id: string) => ['reconciliation', 'jobs', id] as const,
   report: (id: string) => ['reconciliation', 'reports', id] as const,
 };
@@ -56,6 +65,11 @@ export function submitSettlementJob(request: SubmitSettlementJobRequest): Promis
     method: 'POST',
     body: JSON.stringify(request),
   });
+}
+
+/** Lists recent reconciliation jobs newest-first via `GET /admin/reconciliation/jobs`. */
+export function fetchSettlementJobs(signal?: AbortSignal): Promise<SettlementJobSummary[]> {
+  return apiFetch<SettlementJobSummary[]>('/admin/reconciliation/jobs', { signal });
 }
 
 /** Fetches a reconciliation job by id via `GET /admin/reconciliation/jobs/{id}`. */

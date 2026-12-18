@@ -3,7 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import {
   analyticsKeys,
   fetchFinancialAnalytics,
+  getAnalyticsPresetRange,
   validateFinancialAnalyticsRange,
+  type AnalyticsDatePreset,
   type FinancialAnalyticsRange,
 } from '../api/analytics';
 import { billerCatalogKeys, fetchAdminBillers } from '../api/billers';
@@ -14,14 +16,21 @@ import {
   formatFailureRate,
 } from '../utils/format';
 
+const ANALYTICS_PRESETS: ReadonlyArray<{ id: AnalyticsDatePreset; label: string }> = [
+  { id: 'today', label: 'Today' },
+  { id: 'last7Days', label: 'Last 7 Days' },
+  { id: 'thisMonth', label: 'This Month' },
+];
+
 /**
  * Admin Role Workspace section for viewing financial KPIs and the per-biller
  * failure breakdown for a selected date range.
  */
 export function AdminFinancialAnalyticsSection() {
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
-  const [appliedRange, setAppliedRange] = useState<FinancialAnalyticsRange | null>(null);
+  const [initialRange] = useState<FinancialAnalyticsRange>(() => getAnalyticsPresetRange('today'));
+  const [fromDate, setFromDate] = useState(initialRange.from);
+  const [toDate, setToDate] = useState(initialRange.to);
+  const [appliedRange, setAppliedRange] = useState<FinancialAnalyticsRange | null>(initialRange);
   const [formError, setFormError] = useState<string | null>(null);
 
   // Resolves Biller Service ids in the breakdown to catalog names when available.
@@ -46,6 +55,14 @@ export function AdminFinancialAnalyticsSection() {
     queryFn: ({ signal }) => fetchFinancialAnalytics(appliedRange!, signal),
     enabled: appliedRange !== null,
   });
+
+  function applyPreset(preset: AnalyticsDatePreset) {
+    const range = getAnalyticsPresetRange(preset);
+    setFromDate(range.from);
+    setToDate(range.to);
+    setFormError(null);
+    setAppliedRange(range);
+  }
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -80,7 +97,21 @@ export function AdminFinancialAnalyticsSection() {
         onSubmit={handleSubmit}
         className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4"
       >
-        <h3 className="text-sm font-semibold text-slate-900">Date Range</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-slate-900">Date Range</h3>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Date range presets">
+            {ANALYTICS_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => applyPreset(preset.id)}
+                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <label

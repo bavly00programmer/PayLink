@@ -441,4 +441,57 @@ describe('Admin settlement reconciliation', () => {
     await new Promise((resolve) => setTimeout(resolve, 1600));
     expect(jobGetCount).toBe(pollsAtError);
   }, 15000);
+
+  it('lists recent reconciliation jobs and reopens a completed discrepancy report', async () => {
+    const billers = makeBillers();
+    const recentJobs = [
+      {
+        id: JOB_ID,
+        billerServiceId: 10,
+        settlementDate: '2026-12-17',
+        fileName: 'settlement-2026-12-17.csv',
+        submittedAtUtc: '2026-12-18T10:00:00Z',
+        status: 'Completed',
+        reportId: REPORT_ID,
+        error: null,
+      },
+      {
+        id: '33333333-3333-3333-3333-333333333333',
+        billerServiceId: 11,
+        settlementDate: '2026-12-16',
+        fileName: 'bad-file.csv',
+        submittedAtUtc: '2026-12-17T09:00:00Z',
+        status: 'Failed',
+        reportId: null,
+        error: 'Settlement processing failed.',
+      },
+    ];
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url === '/api/accounts/me') return jsonResponse(ADMIN_ACCOUNT);
+      if (url === '/api/admin/billers') return jsonResponse(billers);
+      if (url.startsWith('/api/admin/fees/promotions/')) return jsonResponse([]);
+      if (url === '/api/admin/reconciliation/jobs' && method === 'GET') {
+        return jsonResponse(recentJobs);
+      }
+      if (url === `/api/admin/reconciliation/reports/${REPORT_ID}` && method === 'GET') {
+        return jsonResponse(REPORT);
+      }
+      return jsonResponse({ detail: `Unhandled ${method} ${url}` }, 404);
+    });
+
+    renderAdminWorkspace();
+    const section = await findSection();
+
+    expect(await within(section).findByText('settlement-2026-12-17.csv')).toBeInTheDocument();
+    expect(within(section).getByText('bad-file.csv')).toBeInTheDocument();
+
+    fireEvent.click(within(section).getByRole('button', { name: /view report/i }));
+
+    const reportPanel = await within(section).findByTestId('reconciliation-report');
+    expect(within(reportPanel).getByText('PAY-MISSING')).toBeInTheDocument();
+    expect(within(reportPanel).getByText('PAY-AMOUNT')).toBeInTheDocument();
+  });
 });

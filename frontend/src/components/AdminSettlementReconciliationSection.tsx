@@ -1,15 +1,16 @@
-import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { billerCatalogKeys, fetchAdminBillers, type BillerServiceDetails } from '../api/billers';
 import {
   fetchSettlementJob,
+  fetchSettlementJobs,
   fetchSettlementReport,
   isPendingSettlementJobStatus,
   reconciliationKeys,
   submitSettlementJob,
   type SettlementJob,
 } from '../api/reconciliation';
-import { formatEgp, formatError } from '../utils/format';
+import { formatEgp, formatError, formatUtcTimestamp } from '../utils/format';
 
 const JOB_STATUS_BADGE_CLASSES: Record<string, string> = {
   Pending: 'bg-amber-50 text-amber-700',
@@ -36,15 +37,29 @@ function readCsvFile(file: File): Promise<string> {
  * polling reconciliation job status, and inspecting the discrepancy report.
  */
 export function AdminSettlementReconciliationSection() {
+  const queryClient = useQueryClient();
   const billersQuery = useQuery({
     queryKey: billerCatalogKeys.adminBillers,
     queryFn: ({ signal }) => fetchAdminBillers(signal),
+  });
+
+  const jobsQuery = useQuery({
+    queryKey: reconciliationKeys.jobs,
+    queryFn: ({ signal }) => fetchSettlementJobs(signal),
   });
 
   const services: BillerServiceDetails[] = useMemo(() => {
     const billers = Array.isArray(billersQuery.data) ? billersQuery.data : [];
     return billers.flatMap((biller) => biller.services ?? []);
   }, [billersQuery.data]);
+
+  const serviceNamesById = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const service of services) {
+      map.set(service.serviceId, `${service.billerName} — ${service.name}`);
+    }
+    return map;
+  }, [services]);
 
   const [selectedServiceId, setSelectedServiceId] = useState<number | null>(null);
   const activeServiceId =
@@ -58,14 +73,17 @@ export function AdminSettlementReconciliationSection() {
   const [fileError, setFileError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submittedJob, setSubmittedJob] = useState<SettlementJob | null>(null);
+  const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
 
   const submitMutation = useMutation({
     mutationFn: submitSettlementJob,
     onMutate: () => {
       setFormError(null);
+      setSelectedReportId(null);
     },
     onSuccess: (job) => {
       setSubmittedJob(job);
+      void queryClient.invalidateQueries({ queryKey: reconciliationKeys.jobs });
     },
     onError: (err) => {
       setSubmittedJob(null);
@@ -88,7 +106,15 @@ export function AdminSettlementReconciliationSection() {
   });
 
   const displayedJob = jobQuery.data ?? submittedJob;
-  const reportId = displayedJob?.status === 'Completed' ? displayedJob.reportId : null;
+
+  useEffect(() => {
+    if (jobQuery.data && !isPendingSettlementJobStatus(jobQuery.data.status)) {
+      void queryClient.invalidateQueries({ queryKey: reconciliationKeys.jobs });
+    }
+  }, [jobQuery.data, queryClient]);
+
+  const reportId =
+    (displayedJob?.status === 'Completed' ? displayedJob.reportId : null) ?? selectedReportId;
 
   const reportQuery = useQuery({
     queryKey: reconciliationKeys.report(reportId ?? ''),
@@ -283,47 +309,55 @@ export function AdminSettlementReconciliationSection() {
         </form>
       )}
 
-      {displayedJob ? (
+      {displayedJob || selectedReportId ? (
         <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-slate-900">Reconciliation Job</h3>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                JOB_STATUS_BADGE_CLASSES[displayedJob.status] ?? 'bg-slate-100 text-slate-700'
-              }`}
-            >
-              {displayedJob.status}
-            </span>
-          </div>
+          {displayedJob ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-slate-900">Reconciliation Job</h3>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                    JOB_STATUS_BADGE_CLASSES[displayedJob.status] ?? 'bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  {displayedJob.status}
+                </span>
+              </div>
 
-          {isJobPending ? (
-            <p role="status" className="text-sm text-slate-600">
-              Awaiting reconciliation... polling job status.
-            </p>
-          ) : null}
+              {isJobPending ? (
+                <p role="status" className="text-sm text-slate-600">
+                  Awaiting reconciliation... polling job status.
+                </p>
+              ) : null}
 
-          {jobQuery.isError ? (
-            <p role="alert" className="text-sm text-rose-600">
-              {formatError(jobQuery.error)}
-            </p>
-          ) : null}
+              {jobQuery.isError ? (
+                <p role="alert" className="text-sm text-rose-600">
+                  {formatError(jobQuery.error)}
+                </p>
+              ) : null}
 
-          {displayedJob.status === 'Failed' ? (
-            <p role="alert" className="rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-700">
-              {displayedJob.error ??
-                'Settlement processing failed. Check the file and submit it again.'}
-            </p>
-          ) : null}
+              {displayedJob.status === 'Failed' ? (
+                <p role="alert" className="rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                  {displayedJob.error ??
+                    'Settlement processing failed. Check the file and submit it again.'}
+                </p>
+              ) : null}
 
-          {displayedJob.status !== 'Pending' &&
-          displayedJob.status !== 'Completed' &&
-          displayedJob.status !== 'Failed' ? (
-            <p role="alert" className="rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-700">
-              Unexpected reconciliation job status: {displayedJob.status}
-            </p>
-          ) : null}
+              {displayedJob.status !== 'Pending' &&
+              displayedJob.status !== 'Completed' &&
+              displayedJob.status !== 'Failed' ? (
+                <p role="alert" className="rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                  Unexpected reconciliation job status: {displayedJob.status}
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">Reconciliation Report</h3>
+            </div>
+          )}
 
-          {displayedJob.status === 'Completed' && reportQuery.isLoading ? (
+          {reportId !== null && reportQuery.isLoading ? (
             <p className="text-sm text-slate-500">Loading reconciliation report...</p>
           ) : null}
           {reportQuery.isError ? (
@@ -418,6 +452,77 @@ export function AdminSettlementReconciliationSection() {
           ) : null}
         </div>
       ) : null}
+
+      <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
+        <h3 className="text-sm font-semibold text-slate-900">Recent Reconciliation Jobs</h3>
+        {jobsQuery.isLoading ? (
+          <p className="text-sm text-slate-500">Loading recent reconciliation jobs...</p>
+        ) : jobsQuery.isError ? (
+          <p role="alert" className="text-sm text-rose-600">
+            {formatError(jobsQuery.error)}
+          </p>
+        ) : !jobsQuery.data || jobsQuery.data.length === 0 ? (
+          <p className="text-sm text-slate-500">No reconciliation jobs submitted yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table
+              aria-label="Recent reconciliation jobs"
+              className="min-w-full divide-y divide-slate-200 text-sm"
+            >
+              <thead>
+                <tr className="text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="py-2 pr-4">File Name</th>
+                  <th className="py-2 pr-4">Biller Service</th>
+                  <th className="py-2 pr-4">Settlement Date</th>
+                  <th className="py-2 pr-4">Submitted</th>
+                  <th className="py-2 pr-4">Status</th>
+                  <th className="py-2">Report</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {jobsQuery.data.map((job) => (
+                  <tr key={job.id}>
+                    <td className="py-2.5 pr-4 font-medium text-slate-900">{job.fileName}</td>
+                    <td className="py-2.5 pr-4 text-slate-600">
+                      {serviceNamesById.get(job.billerServiceId) ??
+                        `Biller Service #${job.billerServiceId}`}
+                    </td>
+                    <td className="py-2.5 pr-4 text-slate-600">{job.settlementDate}</td>
+                    <td className="py-2.5 pr-4 text-slate-600">
+                      {formatUtcTimestamp(job.submittedAtUtc)}
+                    </td>
+                    <td className="py-2.5 pr-4">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                          JOB_STATUS_BADGE_CLASSES[job.status] ?? 'bg-slate-100 text-slate-700'
+                        }`}
+                      >
+                        {job.status}
+                      </span>
+                    </td>
+                    <td className="py-2.5">
+                      {job.status === 'Completed' && job.reportId ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSubmittedJob(null);
+                            setSelectedReportId(job.reportId);
+                          }}
+                          className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                        >
+                          View Report
+                        </button>
+                      ) : (
+                        <span className="text-xs text-slate-400">—</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </section>
   );
 }

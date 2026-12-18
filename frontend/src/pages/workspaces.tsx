@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { lookupCustomerForAgent, type AgentCustomerLookupResult } from '../api/agents';
+import { AdminAuditLogSection } from '../components/AdminAuditLogSection';
 import { AdminBillerCatalogSection } from '../components/AdminBillerCatalogSection';
 import { AdminCustomerAndAgentSection } from '../components/AdminCustomerAndAgentSection';
 import { AdminFinancialAnalyticsSection } from '../components/AdminFinancialAnalyticsSection';
@@ -141,6 +142,11 @@ export function AdminWorkspacePage() {
             id: 'analytics',
             label: 'Analytics',
             content: <AdminFinancialAnalyticsSection />,
+          },
+          {
+            id: 'audit',
+            label: 'Audit Log',
+            content: <AdminAuditLogSection />,
           },
         ]}
       />
