@@ -158,6 +158,8 @@ describe('Auth & sessionStorage lifecycle', () => {
   it('clears sessionStorage and redirects to login when an API call returns 401', async () => {
     setStoredToken('stale-token');
 
+    let expireSession = false;
+
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = typeof input === 'string' ? input : input.toString();
       if (url === '/api/accounts/me') {
@@ -172,11 +174,30 @@ describe('Auth & sessionStorage lifecycle', () => {
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         );
       }
+      if (!expireSession && url === '/api/wallet') {
+        return new Response(
+          JSON.stringify({
+            ownerUserId: 'cust-1',
+            currency: 'EGP',
+            availableBalance: 0,
+            heldBalance: 0,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (!expireSession && url === '/api/wallet/ledger') {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
       return new Response(null, { status: 401 });
     });
 
     renderApp(['/customer']);
     expect(await screen.findByRole('heading', { name: /customer workspace/i })).toBeInTheDocument();
+
+    expireSession = true;
 
     await act(async () => {
       await expect(apiFetch('/wallet')).rejects.toThrow();

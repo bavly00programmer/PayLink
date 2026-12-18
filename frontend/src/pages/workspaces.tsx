@@ -1,12 +1,18 @@
-/** Customer Role Workspace landing view (expanded in subsequent issues). */
+import { CustomerWalletSection } from '../components/CustomerWalletSection';
+
+/** Customer Role Workspace landing view with wallet overview, ledger, and top-up. */
 export function CustomerWorkspacePage() {
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-      <h1 className="text-xl font-semibold text-slate-900">Customer Workspace</h1>
-      <p className="mt-1 text-sm text-slate-600">
-        Manage your digital wallet, inquire about bills, pay utilities, and track receipts.
-      </p>
-    </section>
+    <div className="space-y-6">
+      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h1 className="text-xl font-semibold text-slate-900">Customer Workspace</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Manage your digital wallet, inquire about bills, pay utilities, and track receipts.
+        </p>
+      </section>
+
+      <CustomerWalletSection />
+    </div>
   );
 }
 
