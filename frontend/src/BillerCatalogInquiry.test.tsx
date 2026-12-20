@@ -316,23 +316,20 @@ describe('Biller Catalog browsing and schema-driven Bill Inquiry', () => {
       if (url.endsWith('/wallet/ledger')) return Promise.resolve(jsonResponse([]));
       if (url.endsWith('/billers')) return Promise.resolve(jsonResponse(customBillers));
       if (url.includes('/fees/quote')) {
-      if (options?.feeQuoteHandler) {
-        return options.feeQuoteHandler(url);
+        const parsedUrl = new URL(url, 'http://localhost');
+        const billAmount = Number(parsedUrl.searchParams.get('billAmount') ?? '0');
+        const serviceFee = Number((billAmount * 0.03).toFixed(2));
+        return Promise.resolve(
+          jsonResponse({
+            billAmount,
+            serviceFee,
+            totalAmount: Number((billAmount + serviceFee).toFixed(2)),
+            promotionApplied: false,
+            promotionName: null,
+          }),
+        );
       }
-      const parsedUrl = new URL(url, 'http://localhost');
-      const billAmount = Number(parsedUrl.searchParams.get('billAmount') ?? '0');
-      const serviceFee = Number((billAmount * 0.03).toFixed(2));
-      return Promise.resolve(
-        jsonResponse({
-          billAmount,
-          serviceFee,
-          totalAmount: Number((billAmount + serviceFee).toFixed(2)),
-          promotionApplied: false,
-          promotionName: null,
-        }),
-      );
-    }
-    return Promise.reject(new Error(`Unexpected fetch to ${url}`));
+      return Promise.reject(new Error(`Unexpected fetch to ${url}`));
     });
 
     renderWorkspace('/customer?tab=pay-bills');
