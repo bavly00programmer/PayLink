@@ -15,9 +15,9 @@ participant "Biller Adapter" as BillerAdapter
 participant "Reconciliation Service" as ReconciliationService
 participant "Payment Service" as PaymentService
 participant "Wallet Service" as WalletService
-database "Ledger" as Ledger
-database "Audit Log" as AuditLog
-participant "Notification Service" as NotificationService
+database "Ledger & WalletHolds" as Ledger
+database "Audit Log\n(audit_entries)" as AuditLog
+participant "Notification Service\n(EventBus Observer)" as NotificationService
 
 note over PaymentService, WalletService
   Preconditions:

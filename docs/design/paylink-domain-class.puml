@@ -7,10 +7,10 @@ skinparam packageStyle rectangle
 hide empty members
 
 ' ==========================================
-' 1. Accounts and Identity
+' 1. Accounts and Identity (schema: accounts)
 ' ==========================================
 
-package "Accounts and Identity" {
+package "Accounts (schema: accounts)" {
 
     class ApplicationUser {
         +Id : string
@@ -19,7 +19,7 @@ package "Accounts and Identity" {
         +PhoneNumber : string
         +FullName : string
         +IsBlocked : bool
-        +BlockedUntil : DateTime?
+        +BlockedUntilUtc : DateTime?
     }
 
     class CustomerProfile {
@@ -40,21 +40,12 @@ package "Accounts and Identity" {
         Basic
         Verified
     }
-}
-
-' ==========================================
-' 2. Wallet and Ledger
-' ==========================================
-
-package "Accounts and Wallet" {
 
     class Wallet {
         +Id : int
         +OwnerUserId : string
         +Currency : string
         +CreatedAt : DateTime
-        +GetAvailableBalance() : decimal
-        +GetHeldBalance() : decimal
     }
 
     class LedgerEntry {
@@ -66,6 +57,28 @@ package "Accounts and Wallet" {
         +ReferenceType : string
         +ReferenceId : string
         +CreatedAt : DateTime
+    }
+
+    class WalletHold {
+        +Id : int
+        +PaymentReference : string
+        +WalletId : int
+        +Amount : decimal
+        +Status : WalletHoldStatus
+        +CreatedAt : DateTime
+        +ReleasedAt : DateTime?
+    }
+
+    class WalletTopUp {
+        +Id : int
+        +WalletId : int
+        +AgentUserId : string?
+        +Amount : decimal
+        +Method : TopUpMethod
+        +Status : TopUpStatus
+        +Reference : string
+        +CreatedAt : DateTime
+        +CompletedAt : DateTime?
     }
 
     enum LedgerEntryType {
@@ -82,16 +95,10 @@ package "Accounts and Wallet" {
         Held
     }
 
-    class WalletTopUp {
-        +Id : int
-        +WalletId : int
-        +AgentId : string?
-        +Amount : decimal
-        +Method : TopUpMethod
-        +Status : TopUpStatus
-        +ExternalReference : string?
-        +CreatedAt : DateTime
-        +CompletedAt : DateTime?
+    enum WalletHoldStatus {
+        Active
+        Captured
+        Released
     }
 
     enum TopUpMethod {
@@ -107,23 +114,25 @@ package "Accounts and Wallet" {
 }
 
 ' ==========================================
-' 3. Biller Catalog
+' 2. Biller Catalog (schema: billercatalog)
 ' ==========================================
 
-package "Biller Catalog" {
+package "BillerCatalog (schema: billercatalog)" {
 
     class Biller {
         +Id : int
-        +Name : string
         +Code : string
+        +Name : string
         +IsActive : bool
     }
 
     class BillerService {
         +Id : int
         +BillerId : int
-        +Name : string
         +Code : string
+        +Name : string
+        +FeeCategory : ServiceFeeCategory
+        +IntegrationMode : BillerIntegrationMode
         +MinAmount : decimal
         +MaxAmount : decimal
         +IsActive : bool
@@ -137,52 +146,92 @@ package "Biller Catalog" {
         +DataType : string
         +IsRequired : bool
     }
+
+    enum BillerIntegrationMode {
+        LiveSync
+        LiveAsync
+        Batch
+    }
+
+    enum ServiceFeeCategory {
+        Electricity
+        Water
+        MobileTopUp
+        Internet
+    }
 }
 
 ' ==========================================
-' 4. Payment Processing
+' 3. Biller Integration (schema: billerintegration)
 ' ==========================================
 
-package "Payment Processing" {
+package "BillerIntegration (schema: billerintegration)" {
 
-    class BillInquiry {
-        +Id : int
-        +CustomerId : string
-        +BillerServiceId : int
-        +CustomerInput : string
-        +BillAmount : decimal
-        +FeeAmount : decimal
-        +TotalAmount : decimal
-        +ExternalReference : string?
-        +CreatedAt : DateTime
-        +ExpiresAt : DateTime
+    class BillerCallback {
+        +Id : Guid
+        +BillerCode : string
+        +ExternalEventId : string
+        +PaymentReference : string
+        +Outcome : string
+        +FailureReason : string?
+        +RawPayload : string
+        +Status : BillerCallbackStatus
+        +ReceivedAt : DateTimeOffset
+        +ProcessedAt : DateTimeOffset?
+        +LastError : string?
     }
 
-    class Payment {
-        +Id : long
+    class BillerRetryJob {
+        +Id : Guid
+        +PaymentReference : string
+        +BillerCode : string
+        +CustomerInputJson : string
+        +AttemptCount : int
+        +NextAttemptAt : DateTimeOffset
+        +Status : BillerRetryJobStatus
+        +CreatedAt : DateTimeOffset
+        +UpdatedAt : DateTimeOffset?
+        +LastError : string?
+    }
+
+    enum BillerCallbackStatus {
+        Processing
+        Processed
+        Failed
+    }
+
+    enum BillerRetryJobStatus {
+        Pending
+        Resolved
+        Exhausted
+    }
+}
+
+' ==========================================
+' 4. Payment Processing (schema: paymentprocessing)
+' ==========================================
+
+package "PaymentProcessing (schema: paymentprocessing)" {
+
+    class PaymentRecord {
+        +Id : Guid
         +Reference : string
-        +IdempotencyKey : string
         +CustomerId : string
+        +IdempotencyKey : string
         +AgentId : string?
         +BillerServiceId : int
-        +BillInquiryId : int?
         +BillAmount : decimal
         +FeeAmount : decimal
-        +TotalAmount : decimal
         +Status : PaymentStatus
         +FailureReason : string?
-        +CreatedAt : DateTime
-        +CompletedAt : DateTime?
+        +CreatedAt : DateTimeOffset
     }
 
-    class PaymentHold {
-        +Id : int
-        +PaymentId : long
-        +WalletId : int
-        +Amount : decimal
-        +Status : HoldStatus
-        +CreatedAt : DateTime
-        +ReleasedAt : DateTime?
+    class PaymentHistoryRecord {
+        +Id : long
+        +PaymentId : Guid
+        +Status : PaymentStatus
+        +OccurredAt : DateTimeOffset
     }
 
     enum PaymentStatus {
@@ -196,132 +245,85 @@ package "Payment Processing" {
         Refunded
     }
 
-    enum HoldStatus {
-        Active
-        Captured
-        Released
+    class RefundRequest {
+        +Id : Guid
+        +PaymentReference : string
+        +CustomerId : string
+        +Amount : decimal
+        +DisputeReason : string
+        +Status : RefundRequestStatus
+        +RequestedAtUtc : DateTimeOffset
+        +ApprovedBy : string?
+        +ApprovalRationale : string?
+        +ApprovedAtUtc : DateTimeOffset?
+        +RejectedBy : string?
+        +RejectionRationale : string?
+        +RejectedAtUtc : DateTimeOffset?
     }
 
-    class BillerCallback {
-        +Id : long
-        +BillerId : int
-        +PaymentId : long
-        +ExternalEventId : string
-        +Result : string
-        +IsProcessed : bool
-        +ReceivedAt : DateTime
+    enum RefundRequestStatus {
+        PendingApproval
+        Approved
+        Rejected
     }
 }
 
 ' ==========================================
-' 5. Fees and Commissions
+' 5. Fees and Commissions (schema: feesandcommissions)
 ' ==========================================
 
-package "Fees and Commissions" {
+package "FeesAndCommissions (schema: feesandcommissions)" {
 
-    class FeeRule {
-        +Id : int
+    class Promotion {
+        +Id : Guid
         +BillerServiceId : int
-        +Type : FeeType
-        +Value : decimal?
-        +MinimumFee : decimal?
-        +MaximumFee : decimal?
-        +StartDate : DateTime?
-        +EndDate : DateTime?
-        +IsPromotion : bool
-        +IsActive : bool
+        +Name : string
+        +StartsAt : DateTimeOffset
+        +EndsAt : DateTimeOffset
+        +IsEnabled : bool
     }
 
-    class FeeTier {
-        +Id : int
-        +FeeRuleId : int
-        +MinimumAmount : decimal
-        +MaximumAmount : decimal?
-        +FeeAmount : decimal
-    }
-
-    enum FeeType {
-        Fixed
-        Percentage
-        Tiered
-    }
-
-    class Commission {
-        +Id : int
-        +PaymentId : long
+    class AgentCommission {
+        +Id : Guid
+        +PaymentReference : string
         +AgentId : string
+        +ServiceFee : decimal
         +Amount : decimal
         +Status : CommissionStatus
-        +CreatedAt : DateTime
+        +DecisionReason : string?
+        +UpdatedAt : DateTimeOffset
     }
 
     enum CommissionStatus {
-        Pending
+        AwaitingOutcome
+        PendingCredit
         Credited
+        NotEligible
     }
 }
 
 ' ==========================================
-' 6. Fraud Checks and Limits
+' 6. Notifications (schema: notifications)
 ' ==========================================
 
-package "Fraud Checks and Limits" {
-
-    class PaymentLimitRule {
-        +Id : int
-        +AppliesToLevel : VerificationLevel
-        +DailyLimit : decimal
-        +MinimumSinglePayment : decimal
-        +MaximumSinglePayment : decimal
-        +MaxPaymentsPerWindow : int
-        +WindowSeconds : int
-        +BlockDurationMinutes : int
-        +IsActive : bool
-    }
-}
-
-' ==========================================
-' 7. Refunds
-' ==========================================
-
-package "Refunds" {
-
-    class RefundRequest {
-        +Id : int
-        +PaymentId : long
-        +CustomerId : string
-        +ReviewedById : string?
-        +Amount : decimal
-        +Reason : string
-        +Status : RefundStatus
-        +RequestedAt : DateTime
-        +ReviewedAt : DateTime?
-    }
-
-    enum RefundStatus {
-        Pending
-        Approved
-        Rejected
-        Processed
-    }
-}
-
-' ==========================================
-' 8. Notifications
-' ==========================================
-
-package "Notifications" {
+package "Notifications (schema: notifications)" {
 
     class Notification {
-        +Id : long
-        +UserId : string
-        +PaymentId : long?
+        +Id : Guid
+        +PaymentReference : string
+        +CustomerId : string
+        +BillerServiceId : int
         +Channel : NotificationChannel
+        +Recipient : string
+        +Subject : string
         +Message : string
         +Status : NotificationStatus
         +RetryCount : int
-        +CreatedAt : DateTime
-        +SentAt : DateTime?
+        +NextRetryAt : DateTimeOffset?
+        +SentAt : DateTimeOffset?
+        +CreatedAt : DateTimeOffset
+        +UpdatedAt : DateTimeOffset?
+        +LastError : string?
     }
 
     enum NotificationChannel {
@@ -332,212 +334,143 @@ package "Notifications" {
 
     enum NotificationStatus {
         Pending
+        PendingRetry
         Sent
-        Failed
         Undelivered
     }
 }
 
 ' ==========================================
-' 9. Reconciliation
+' 7. Reconciliation (schema: reconciliation)
 ' ==========================================
 
-package "Reconciliation" {
+package "Reconciliation (schema: reconciliation)" {
 
-    class SettlementFile {
-        +Id : int
-        +BillerId : int
+    class SettlementJob {
+        +Id : Guid
+        +BillerServiceId : int
+        +SettlementDate : DateOnly
         +FileName : string
-        +ReceivedAt : DateTime
-        +Status : SettlementFileStatus
+        +CsvContent : string
+        +SubmittedAtUtc : DateTimeOffset
+        +Status : SettlementJobStatus
+        +ReportId : Guid?
+        +Error : string?
     }
 
-    class SettlementRecord {
-        +Id : long
-        +SettlementFileId : int
-        +ExternalReference : string
-        +Amount : decimal
-        +Result : string
+    class SettlementReport {
+        +Id : Guid
+        +BillerServiceId : int
+        +SettlementDate : DateOnly
+        +FileName : string
+        +ProcessedAtUtc : DateTimeOffset
+        +SettlementRecordCount : int
+        +MatchedCount : int
+        +SettledVolume : decimal
     }
 
-    class ReconciliationReport {
-        +Id : int
-        +SettlementFileId : int
-        +GeneratedAt : DateTime
-        +Status : ReconciliationStatus
+    class SettlementDiscrepancy {
+        +Id : Guid
+        +ReportId : Guid
+        +ExternalPaymentReference : string
+        +SettlementAmount : decimal?
+        +InternalAmount : decimal?
+        +Category : string
+        +InternalStatus : string?
+        +Status : DiscrepancyStatus
     }
 
-    class ReconciliationItem {
-        +Id : long
-        +ReportId : int
-        +PaymentId : long?
-        +SettlementRecordId : long?
-        +DifferenceAmount : decimal
-        +IssueType : string
-    }
-
-    enum SettlementFileStatus {
-        Received
-        Processed
+    enum SettlementJobStatus {
+        Pending
+        Completed
         Failed
     }
 
-    enum ReconciliationStatus {
-        Completed
-        HasDifferences
+    enum DiscrepancyStatus {
+        RequiresSupportReview
     }
 }
 
 ' ==========================================
-' 10. Audit
+' 8. Audit (schema: audit)
 ' ==========================================
 
-package "Audit" {
+package "Audit (schema: audit)" {
 
-    class AuditLog {
+    class AuditRecord {
         +Id : long
-        +PerformedByUserId : string?
+        +ActorId : string
         +Action : string
         +EntityType : string
         +EntityId : string
-        +Details : string
-        +CreatedAt : DateTime
+        +OccurredAt : DateTimeOffset
+        +Details : string?
     }
 }
 
 ' ==========================================
-' Relationships
+' Intra-Module Relationships
 ' ==========================================
 
-' Identity
 ApplicationUser "1" -- "0..1" CustomerProfile
 ApplicationUser "1" -- "0..1" AgentProfile
 ApplicationUser "1" -- "0..1" Wallet
+Wallet "1" *-- "0..*" LedgerEntry
+Wallet "1" -- "0..*" WalletHold
+Wallet "1" -- "0..*" WalletTopUp
+AgentProfile "0..1" -- "0..*" WalletTopUp
 
-' Wallet and Ledger
-Wallet "1" *-- "0..*" LedgerEntry : contains
-Wallet "1" -- "0..*" WalletTopUp : receives
-AgentProfile "0..1" -- "0..*" WalletTopUp : performs
-
-
-' Biller Catalog
 Biller "1" *-- "1..*" BillerService
 BillerService "1" *-- "1..*" RequiredInputField
 
-' Bill Inquiry and Payment
-ApplicationUser "1" -- "0..*" BillInquiry : creates
-BillerService "1" -- "0..*" BillInquiry : queried for
+PaymentRecord "1" *-- "1..*" PaymentHistoryRecord
 
-ApplicationUser "1" -- "0..*" Payment : customer
-AgentProfile "0..1" -- "0..*" Payment : agent
-BillerService "1" -- "0..*" Payment : receives payment
-BillInquiry "0..1" -- "0..1" Payment : may generate
-
-' Payment Hold
-Payment "1" -- "0..1" PaymentHold
-Wallet "1" -- "0..*" PaymentHold
-
-' Biller Callbacks
-Biller "1" -- "0..*" BillerCallback
-Payment "1" -- "0..*" BillerCallback
-
-' Fees and Commissions
-BillerService "1" -- "0..*" FeeRule
-FeeRule "1" *-- "0..*" FeeTier
-
-Payment "1" -- "0..1" Commission
-AgentProfile "1" -- "0..*" Commission
-
-' Fraud and Limits
-PaymentLimitRule ..> VerificationLevel : applies to
-
-' Refunds
-Payment "1" -- "0..1" RefundRequest
-ApplicationUser "1" -- "0..*" RefundRequest : requests
-ApplicationUser "0..1" -- "0..*" RefundRequest : reviews
-
-' Notifications
-ApplicationUser "1" -- "0..*" Notification : receives
-Payment "0..1" -- "0..*" Notification : triggers
-
-' Reconciliation
-Biller "1" -- "0..*" SettlementFile
-SettlementFile "1" *-- "1..*" SettlementRecord
-SettlementFile "1" -- "0..1" ReconciliationReport
-ReconciliationReport "1" *-- "0..*" ReconciliationItem
-SettlementRecord "0..1" -- "0..1" ReconciliationItem
-Payment "0..1" -- "0..*" ReconciliationItem
-
-' Audit
-ApplicationUser "0..1" -- "0..*" AuditLog : performs
+SettlementReport "1" *-- "0..*" SettlementDiscrepancy
+SettlementJob "0..1" -- "0..1" SettlementReport
 
 ' ==========================================
-' Important Design Notes
+' Cross-Module Logical References (dashed)
 ' ==========================================
 
-note top of ApplicationUser
-  Implemented using ASP.NET Core Identity:
-  ApplicationUser : IdentityUser
+PaymentRecord ..> WalletHold : PaymentReference
+PaymentRecord ..> BillerCallback : PaymentReference
+PaymentRecord ..> BillerRetryJob : PaymentReference
+PaymentRecord ..> AgentCommission : PaymentReference
+PaymentRecord ..> RefundRequest : PaymentReference
+PaymentRecord ..> Notification : PaymentReference
 
-  Identity Roles:
-  Customer, Agent, Admin, Support
-end note
+BillerService ..> Promotion : BillerServiceId
+BillerService ..> SettlementJob : BillerServiceId
+BillerService ..> SettlementReport : BillerServiceId
+
+' ==========================================
+' Design Notes
+' ==========================================
 
 note right of Wallet
-  Available and Held balances
-  are calculated from LedgerEntry.
-
-  Never overwrite balances directly.
+  Available and Held balances are derived
+  from LedgerEntry (never overwritten).
 end note
 
-note right of LedgerEntry
-  Every money movement creates
-  ledger entries.
-
-  Amount is signed:
-  - Hold: Available decreases,
-    Held increases.
-  - Capture: Held decreases.
-  - Release: Held decreases,
-    Available increases.
-end note
-
-note bottom of Payment
-  Unique constraint:
-  (CustomerId, IdempotencyKey)
-
-  Only the allowed payment lifecycle
-  transitions are permitted.
-
-  Unknown keeps funds held.
-  It is never automatically refunded.
+note bottom of PaymentRecord
+  Unique constraint: (CustomerId, IdempotencyKey).
+  Unique index: Reference.
+  Status is an optimistic concurrency token.
+  Lifecycle enforced via PaymentStates (State pattern).
 end note
 
 note right of BillerCallback
-  Unique constraint:
-  (BillerId, ExternalEventId)
-
-  Duplicate callbacks are ignored
-  and logged.
+  Unique constraint: (BillerCode, ExternalEventId).
+  Duplicate callbacks are ignored and logged.
 end note
 
-note bottom of FeeRule
-  Fixed and Percentage use Value.
-  Tiered rules use FeeTier.
-  Promotion dates define the
-  configurable free-fee period.
+note right of RefundRequest
+  Filtered unique index on PaymentReference
+  when Status IN ('PendingApproval', 'Approved').
 end note
 
-note bottom of RefundRequest
-  RefundRequest is a separate workflow.
-
-  A completed Payment remains Completed.
-  Refund approval and processing are
-  tracked independently.
-end note
-
-note bottom of ReconciliationItem
-  At least one of PaymentId
-  or SettlementRecordId must exist.
+note bottom of SettlementReport
+  FraudChecks module evaluates rules via
+  Chain of Responsibility in code (no DB tables).
 end note
 @enduml

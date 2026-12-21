@@ -13,12 +13,12 @@ actor "Notification Providers\n(SMS / Push / Email)" as NotificationProviders
 
 participant "PayLink API" as API
 participant "Payment Service" as PaymentService
-participant "Fee Service" as FeeService
-participant "Fraud Check Service" as FraudService
+participant "Fee Service\n(Strategy + Promotions)" as FeeService
+participant "Fraud Check Service\n(Chain of Responsibility)" as FraudService
 participant "Wallet Service" as WalletService
-database "Ledger" as Ledger
-participant "Biller Adapter" as BillerAdapter
-participant "Notification Service" as NotificationService
+database "Ledger & WalletHolds" as Ledger
+participant "Biller Adapter\n(Factory / Bridge)" as BillerAdapter
+participant "Notification Service\n(EventBus Observer)" as NotificationService
 participant "Agent Commission Service" as CommissionService
 
 database "Payment Database" as PaymentRepository

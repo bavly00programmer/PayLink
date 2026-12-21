@@ -6,46 +6,30 @@ erDiagram
     IDENTITY_ROLE ||--o{ IDENTITY_USER_ROLE : contains
 
     WALLET ||--o{ LEDGER_ENTRY : records
+    WALLET ||--o{ WALLET_HOLD : holds_funds_for
     WALLET ||--o{ WALLET_TOP_UP : receives
     AGENT_PROFILE o|--o{ WALLET_TOP_UP : performs
 
     BILLER ||--|{ BILLER_SERVICE : provides
     BILLER_SERVICE ||--|{ REQUIRED_INPUT_FIELD : requires
 
-    APPLICATION_USER ||--o{ BILL_INQUIRY : creates
-    BILLER_SERVICE ||--o{ BILL_INQUIRY : queried_for
+    PAYMENT ||--o{ PAYMENT_HISTORY : logs
+    PAYMENT ||--o| WALLET_HOLD : "referenced_by (PaymentReference)"
+    PAYMENT ||--o{ BILLER_CALLBACK : "referenced_by (PaymentReference)"
+    PAYMENT ||--o| BILLER_RETRY_JOB : "referenced_by (PaymentReference)"
+    PAYMENT ||--o| AGENT_COMMISSION : "referenced_by (PaymentReference)"
+    PAYMENT ||--o{ REFUND_REQUEST : "referenced_by (PaymentReference)"
+    PAYMENT ||--o{ NOTIFICATION : "referenced_by (PaymentReference)"
 
-    APPLICATION_USER ||--o{ PAYMENT : customer
-    AGENT_PROFILE o|--o{ PAYMENT : agent
-    BILLER_SERVICE ||--o{ PAYMENT : receives
-    BILL_INQUIRY o|--o| PAYMENT : may_generate
+    BILLER_SERVICE ||--o{ PROMOTION : offers
+    BILLER_SERVICE ||--o{ SETTLEMENT_JOB : receives
+    BILLER_SERVICE ||--o{ SETTLEMENT_REPORT : reconciled_for
+    SETTLEMENT_JOB o|--o| SETTLEMENT_REPORT : produces
+    SETTLEMENT_REPORT ||--o{ SETTLEMENT_DISCREPANCY : flags
 
-    PAYMENT ||--o| PAYMENT_HOLD : has
-    WALLET ||--o{ PAYMENT_HOLD : holds_funds_for
-
-    BILLER ||--o{ BILLER_CALLBACK : sends
-    PAYMENT ||--o{ BILLER_CALLBACK : receives
-
-    BILLER_SERVICE ||--o{ FEE_RULE : uses
-    FEE_RULE ||--o{ FEE_TIER : defines
-    PAYMENT ||--o| COMMISSION : may_generate
-    AGENT_PROFILE ||--o{ COMMISSION : earns
-
-    PAYMENT ||--o| REFUND_REQUEST : may_have
-    APPLICATION_USER ||--o{ REFUND_REQUEST : requests
-    APPLICATION_USER o|--o{ REFUND_REQUEST : reviews
-
-    APPLICATION_USER ||--o{ NOTIFICATION : receives
-    PAYMENT o|--o{ NOTIFICATION : triggers
-
-    BILLER ||--o{ SETTLEMENT_FILE : sends
-    SETTLEMENT_FILE ||--|{ SETTLEMENT_RECORD : contains
-    SETTLEMENT_FILE ||--o| RECONCILIATION_REPORT : produces
-    RECONCILIATION_REPORT ||--o{ RECONCILIATION_ITEM : contains
-    SETTLEMENT_RECORD o|--o| RECONCILIATION_ITEM : may_match
-    PAYMENT o|--o{ RECONCILIATION_ITEM : may_match
-
-    APPLICATION_USER o|--o{ AUDIT_LOG : performs
+    %% ==========================================
+    %% Schema: accounts
+    %% ==========================================
 
     APPLICATION_USER {
         string Id PK
@@ -54,7 +38,7 @@ erDiagram
         string PhoneNumber
         string FullName
         boolean IsBlocked
-        datetime BlockedUntil "nullable"
+        datetime BlockedUntilUtc "nullable"
     }
 
     IDENTITY_ROLE {
@@ -78,7 +62,7 @@ erDiagram
     AGENT_PROFILE {
         int Id PK
         string UserId FK, UK
-        string TerminalCode
+        string TerminalCode UK
         datetime CreatedAt
     }
 
@@ -100,30 +84,46 @@ erDiagram
         datetime CreatedAt
     }
 
+    WALLET_HOLD {
+        int Id PK
+        string PaymentReference UK
+        int WalletId FK
+        decimal Amount
+        WalletHoldStatus Status
+        datetime CreatedAt
+        datetime ReleasedAt "nullable"
+    }
+
     WALLET_TOP_UP {
         int Id PK
         int WalletId FK
-        string AgentId FK "nullable; references AGENT_PROFILE.UserId"
+        string AgentUserId FK "nullable; references AGENT_PROFILE.UserId"
         decimal Amount
         TopUpMethod Method
         TopUpStatus Status
-        string ExternalReference "nullable"
+        string Reference UK
         datetime CreatedAt
         datetime CompletedAt "nullable"
     }
 
+    %% ==========================================
+    %% Schema: billercatalog
+    %% ==========================================
+
     BILLER {
         int Id PK
+        string Code UK
         string Name
-        string Code
         boolean IsActive
     }
 
     BILLER_SERVICE {
         int Id PK
         int BillerId FK
+        string Code UK
         string Name
-        string Code
+        ServiceFeeCategory FeeCategory
+        BillerIntegrationMode IntegrationMode
         decimal MinAmount
         decimal MaxAmount
         boolean IsActive
@@ -131,176 +131,188 @@ erDiagram
 
     REQUIRED_INPUT_FIELD {
         int Id PK
-        int BillerServiceId FK
+        int BillerServiceId FK "UNIQUE with FieldName"
         string FieldName
         string DisplayName
         string DataType
         boolean IsRequired
     }
 
-    BILL_INQUIRY {
-        int Id PK
-        string CustomerId FK
-        int BillerServiceId FK
-        string CustomerInput
-        decimal BillAmount
-        decimal FeeAmount
-        decimal TotalAmount
-        string ExternalReference "nullable"
-        datetime CreatedAt
-        datetime ExpiresAt
-    }
-
-    PAYMENT {
-        long Id PK
-        string Reference UK
-        string IdempotencyKey "NOT NULL"
-        string CustomerId FK
-        string AgentId FK "nullable; references AGENT_PROFILE.UserId"
-        int BillerServiceId FK
-        int BillInquiryId FK, UK "nullable"
-        decimal BillAmount
-        decimal FeeAmount
-        decimal TotalAmount
-        PaymentStatus Status
-        string FailureReason "nullable"
-        datetime CreatedAt
-        datetime CompletedAt "nullable"
-    }
-
-    PAYMENT_HOLD {
-        int Id PK
-        long PaymentId FK, UK
-        int WalletId FK
-        decimal Amount
-        HoldStatus Status
-        datetime CreatedAt
-        datetime ReleasedAt "nullable"
-    }
+    %% ==========================================
+    %% Schema: billerintegration
+    %% ==========================================
 
     BILLER_CALLBACK {
-        long Id PK
-        int BillerId FK
-        long PaymentId FK
-        string ExternalEventId "UNIQUE with BillerId"
-        string Result
-        boolean IsProcessed
+        guid Id PK
+        string BillerCode "UNIQUE with ExternalEventId"
+        string ExternalEventId
+        string PaymentReference
+        string Outcome
+        string FailureReason "nullable"
+        string RawPayload
+        BillerCallbackStatus Status
         datetime ReceivedAt
+        datetime ProcessedAt "nullable"
+        string LastError "nullable"
     }
 
-    FEE_RULE {
-        int Id PK
-        int BillerServiceId FK
-        FeeType Type
-        decimal Value "nullable"
-        decimal MinimumFee "nullable"
-        decimal MaximumFee "nullable"
-        datetime StartDate "nullable"
-        datetime EndDate "nullable"
-        boolean IsPromotion
-        boolean IsActive
-    }
-
-    FEE_TIER {
-        int Id PK
-        int FeeRuleId FK
-        decimal MinimumAmount
-        decimal MaximumAmount "nullable"
-        decimal FeeAmount
-    }
-
-    COMMISSION {
-        int Id PK
-        long PaymentId FK, UK
-        string AgentId FK "references AGENT_PROFILE.UserId"
-        decimal Amount
-        CommissionStatus Status
+    BILLER_RETRY_JOB {
+        guid Id PK
+        string PaymentReference UK
+        string BillerCode
+        string CustomerInputJson
+        int AttemptCount
+        long NextAttemptAt "UTC ticks"
+        BillerRetryJobStatus Status
         datetime CreatedAt
+        datetime UpdatedAt "nullable"
+        string LastError "nullable"
     }
 
-    PAYMENT_LIMIT_RULE {
-        int Id PK
-        VerificationLevel AppliesToLevel
-        decimal DailyLimit
-        decimal MinimumSinglePayment
-        decimal MaximumSinglePayment
-        int MaxPaymentsPerWindow
-        int WindowSeconds
-        int BlockDurationMinutes
-        boolean IsActive
+    %% ==========================================
+    %% Schema: paymentprocessing
+    %% ==========================================
+
+    PAYMENT {
+        guid Id PK
+        string Reference UK
+        string CustomerId "UNIQUE with IdempotencyKey"
+        string IdempotencyKey
+        string AgentId "nullable"
+        int BillerServiceId
+        decimal BillAmount
+        decimal FeeAmount
+        PaymentStatus Status "concurrency token"
+        string FailureReason "nullable"
+        long CreatedAt "UTC ticks"
+    }
+
+    PAYMENT_HISTORY {
+        long Id PK
+        guid PaymentId FK
+        PaymentStatus Status
+        datetime OccurredAt
     }
 
     REFUND_REQUEST {
-        int Id PK
-        long PaymentId FK, UK
-        string CustomerId FK
-        string ReviewedById FK "nullable"
+        guid Id PK
+        string PaymentReference "filtered UNIQUE when PendingApproval or Approved"
+        string CustomerId
         decimal Amount
-        string Reason
-        RefundStatus Status
-        datetime RequestedAt
-        datetime ReviewedAt "nullable"
+        string DisputeReason
+        RefundRequestStatus Status
+        datetime RequestedAtUtc
+        string ApprovedBy "nullable"
+        string ApprovalRationale "nullable"
+        datetime ApprovedAtUtc "nullable"
+        string RejectedBy "nullable"
+        string RejectionRationale "nullable"
+        datetime RejectedAtUtc "nullable"
     }
 
+    %% ==========================================
+    %% Schema: feesandcommissions
+    %% ==========================================
+
+    PROMOTION {
+        guid Id PK
+        int BillerServiceId
+        string Name
+        datetime StartsAt
+        datetime EndsAt
+        boolean IsEnabled
+    }
+
+    AGENT_COMMISSION {
+        guid Id PK
+        string PaymentReference UK
+        string AgentId
+        decimal ServiceFee
+        decimal Amount
+        CommissionStatus Status
+        string DecisionReason "nullable"
+        datetime UpdatedAt
+    }
+
+    %% ==========================================
+    %% Schema: notifications
+    %% ==========================================
+
     NOTIFICATION {
-        long Id PK
-        string UserId FK
-        long PaymentId FK "nullable"
+        guid Id PK
+        string PaymentReference "UNIQUE with Channel"
+        string CustomerId
+        int BillerServiceId
         NotificationChannel Channel
+        string Recipient
+        string Subject
         string Message
         NotificationStatus Status
         int RetryCount
-        datetime CreatedAt
-        datetime SentAt "nullable"
+        long NextRetryAt "nullable UTC ticks"
+        long SentAt "nullable UTC ticks"
+        long CreatedAt "UTC ticks"
+        long UpdatedAt "nullable UTC ticks"
+        string LastError "nullable"
     }
 
-    SETTLEMENT_FILE {
-        int Id PK
-        int BillerId FK
+    %% ==========================================
+    %% Schema: reconciliation
+    %% ==========================================
+
+    SETTLEMENT_JOB {
+        guid Id PK
+        int BillerServiceId
+        date SettlementDate
         string FileName
-        datetime ReceivedAt
-        SettlementFileStatus Status
+        string CsvContent
+        datetime SubmittedAtUtc
+        SettlementJobStatus Status
+        guid ReportId "nullable"
+        string Error "nullable"
     }
 
-    SETTLEMENT_RECORD {
+    SETTLEMENT_REPORT {
+        guid Id PK
+        int BillerServiceId
+        date SettlementDate
+        string FileName
+        datetime ProcessedAtUtc
+        int SettlementRecordCount
+        int MatchedCount
+        decimal SettledVolume
+    }
+
+    SETTLEMENT_DISCREPANCY {
+        guid Id PK
+        guid ReportId FK
+        string ExternalPaymentReference
+        decimal SettlementAmount "nullable"
+        decimal InternalAmount "nullable"
+        string Category
+        string InternalStatus "nullable"
+        DiscrepancyStatus Status
+    }
+
+    %% ==========================================
+    %% Schema: audit
+    %% ==========================================
+
+    AUDIT_ENTRY {
         long Id PK
-        int SettlementFileId FK
-        string ExternalReference
-        decimal Amount
-        string Result
-    }
-
-    RECONCILIATION_REPORT {
-        int Id PK
-        int SettlementFileId FK, UK
-        datetime GeneratedAt
-        ReconciliationStatus Status
-    }
-
-    RECONCILIATION_ITEM {
-        long Id PK
-        int ReportId FK
-        long PaymentId FK "nullable; at least one match key is required"
-        long SettlementRecordId FK, UK "nullable; at least one match key is required"
-        decimal DifferenceAmount
-        string IssueType "CHECK: PaymentId or SettlementRecordId must be set"
-    }
-
-    AUDIT_LOG {
-        long Id PK
-        string PerformedByUserId FK "nullable"
+        string ActorId
         string Action
         string EntityType
         string EntityId
-        string Details
-        datetime CreatedAt
+        datetime OccurredAt
+        string Details "nullable"
     }
 
     %% ==========================================
-    %% IMPORTANT DATABASE CONSTRAINTS
+    %% NOTES ON MODULE OWNERSHIP
     %% ==========================================
-
-    %% PAYMENT:
-    %% UNIQUE(CustomerId, IdempotencyKey)
-    %% Prevents duplicate payment records for
-    %% the same customer and idempotency key.
+    %% Cross-module links are logical references by
+    %% PaymentReference, CustomerId/ActorId, or
+    %% BillerServiceId (no cross-schema DB FKs).
+    %% FraudChecks has no persisted tables; rules
+    %% are evaluated via FraudRules chain in code.

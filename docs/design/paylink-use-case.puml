@@ -39,7 +39,7 @@ actor "Biller System" as Biller
 actor "Notification Providers\n(SMS / Push / Email)" as Notifications
 actor "Card Simulator" as CardSimulator
 
-rectangle "PayLink Backend" {
+rectangle "PayLink Modular Monolith" {
   usecase "Register Customer" as Register
   usecase "Upgrade Verification Level" as Upgrade
   usecase "View Wallet Balance and\nTransaction History" as ViewWallet
@@ -110,9 +110,10 @@ note right of PayBill
 end note
 
 note bottom of SendNotification
-  Send both SMS and push for completed or failed payments.
-  Failed SMS or email delivery is retried
-  3 times, then marked undelivered.
+  Dispatched asynchronously via InProcessEventBus.
+  Send SMS and push (and email when configured).
+  Failed delivery enters PendingRetry and is retried
+  up to 3 times, then marked Undelivered.
 end note
 
 note right of BillerCallback
@@ -126,9 +127,9 @@ note right of ManageBillers
 end note
 
 note bottom of Reconcile
-  Biller System supplies the settlement file.
-  PayLink performs reconciliation and
-  generates the report.
+  Biller System supplies the CSV settlement file.
+  Reconciliation queues a SettlementJob and generates
+  a SettlementReport with SettlementDiscrepancy items.
 end note
 
 note bottom of Upgrade

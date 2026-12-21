@@ -31,12 +31,19 @@ Rejected --> [*]
 Refunded --> [*]
 
 note right of Unknown
-  Funds remain held while the result is unknown.
-  Never refund automatically until PayLink
-  confirms the biller did not receive payment.
+  Funds remain held (WalletHold = Active) while
+  the result is unknown. Never refund automatically
+  until PayLink confirms the biller did not receive payment.
 
-  Re-query up to 3 times after 1, 5 and 15 minutes.
-  If the result remains unknown, wait for reconciliation.
+  BillerRetryJob re-queries up to 3 times after
+  1, 5 and 15 minutes. If still unknown (Exhausted),
+  wait for reconciliation.
+end note
+
+note bottom of Initiated
+  Every status transition is enforced by
+  PaymentStates (State pattern) and appended
+  to payment_history (PaymentHistoryRecord).
 end note
 
 note right of SentToBiller
